@@ -1,3 +1,5 @@
+//! Roff cleanup applied to model output.
+
 use unicode_width::UnicodeWidthChar;
 
 const PARAGRAPH_MACROS: &[&str] = &[".P", ".PP", ".LP", ".TP", ".IP", ".HP", ".RS", ".SH", ".SS"];
@@ -240,6 +242,7 @@ pub fn strip_markdown_code_blocks(content: &str) -> String {
     trimmed.to_string()
 }
 
+/// Apply the complete output cleanup pipeline.
 pub fn finalize_roff(content: &str) -> String {
     let stripped = strip_markdown_code_blocks(content);
     let normalized = normalize_text_spaces(&stripped);

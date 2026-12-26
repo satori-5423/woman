@@ -1,6 +1,4 @@
-/// Build the system prompt for the AI translator.
-/// The locale string (e.g. "zh_CN.UTF-8") is passed directly;
-/// the AI will interpret it on its own.
+/// Build the translation system prompt for `locale`.
 pub fn build_system_prompt(locale: &str) -> String {
     format!(
         "You are a professional technical translator specializing in Unix/Linux system manual pages (man pages).\n\

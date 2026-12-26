@@ -10,8 +10,6 @@ fn test_collapse_internal_spaces() {
 #[test]
 fn test_preserve_macros_and_blank_lines() {
     let input = ".SH DESC\n\n.TP\n.B  -H,  --hidden\nText   here.\n";
-    // Macro lines (.SH, .TP, .B) and blank lines are preserved verbatim;
-    // only plain text lines are normalized.
     let expected = ".SH DESC\n\n.TP\n.B  -H,  --hidden\nText here.\n";
     assert_eq!(normalize_text_spaces(input), expected);
 }

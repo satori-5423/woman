@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
+/// Short options that consume the following argument as their value.
 const MAN_SHORT_VALUE_OPTIONS: &[&str] = &[
     "-C", "-E", "-L", "-M", "-P", "-R", "-S", "-T", "-e", "-m", "-p", "-r",
 ];
 
+/// Long options that consume the following argument as their value.
 const MAN_LONG_VALUE_OPTIONS: &[&str] = &[
     "--config-file",
     "--encoding",
@@ -18,6 +20,7 @@ const MAN_LONG_VALUE_OPTIONS: &[&str] = &[
     "--troff-device",
 ];
 
+/// Options consumed by woman itself and omitted from the final man call.
 const MAN_STRIPPED_OPTIONS: &[&str] = &["-w", "--path", "--where"];
 
 pub fn requests_path_output(args: &[String]) -> bool {

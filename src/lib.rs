@@ -1,4 +1,4 @@
-// woman library crate — exposes modules for both the binary and integration tests.
+//! Core types for the `woman` binary and its integration tests.
 
 pub mod config;
 pub mod formatting;

@@ -37,12 +37,8 @@ fn main() {
         let mut cmd = std::process::Command::new("man");
         cmd.arg("-w").args(&args[1..]);
 
-        // When running under fish, prepend fish's man directory to MANPATH
-        // so that fish-specific man pages (e.g., builtin commands) take priority.
-        // This replicates what fish's internal `man` wrapper function does.
-        //
-        // In man-db, a trailing colon in MANPATH inserts the system default
-        // search path at that point, so "<fish>:" means "fish first, then default".
+        // Prepend fish's man directory when present. A trailing colon in
+        // MANPATH appends the system default search path at that point.
         if let Some(fish_man_dir) = man_args::get_fish_man_dir() {
             let existing = std::env::var("MANPATH").unwrap_or_default();
             let new_manpath = if existing.is_empty() {
@@ -137,10 +133,9 @@ fn main() {
         translated_paths.push(cached_path);
     }
 
-    // Ensure all cached translations have `.ad l` to prevent groff
-    // from adding excessive spaces during text justification.
+    // Refresh cached translations before passing them to groff.
     for p in &translated_paths {
-        if let Err(e) = translator::ensure_cached_file_has_no_adjust(p) {
+        if let Err(e) = translator::refresh_cached_translation(p) {
             eprintln!("Warning: failed to fix up {}: {}", p.display(), e);
         }
     }
@@ -152,11 +147,8 @@ fn main() {
         std::process::exit(0);
     }
 
-    // Build arguments for the final man invocation.
-    // Keep all flags — including options that take a value (e.g. -P pager,
-    // -T device, -M path) — but drop -w/--path/--where, section numbers and
-    // page names, because we pass the translated file paths directly (they
-    // already encode the section).
+    // Replace the original page operands with translated file paths while
+    // preserving man options.
     let mut final_args = man_args::build_man_args(&args[1..]);
 
     for p in translated_paths {

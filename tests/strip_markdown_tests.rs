@@ -32,6 +32,5 @@ fn test_strip_markdown_code_blocks_empty() {
 fn test_strip_markdown_code_blocks_only_backticks() {
     let input = "```\n```";
     let expected = "";
-    // Empty code block is stripped to empty string
     assert_eq!(strip_markdown_code_blocks(input), expected);
 }

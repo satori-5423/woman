@@ -1,6 +1,4 @@
-/// Determine the target locale from environment variables.
-/// Checks LC_ALL, then LC_MESSAGES, then LANG, falling back to `C` when none
-/// are set (matching man's own behavior for an unconfigured locale).
+/// Return the target locale from `LC_ALL`, `LC_MESSAGES`, or `LANG`.
 pub fn get_target_locale() -> String {
     std::env::var("LC_ALL")
         .or_else(|_| std::env::var("LC_MESSAGES"))
@@ -8,18 +6,14 @@ pub fn get_target_locale() -> String {
         .unwrap_or_else(|_| "C".to_string())
 }
 
-/// Check whether the given locale string represents an English-speaking locale.
-/// Returns true for C, POSIX, and any locale starting with "en" (case-insensitive).
+/// Match `C`, `POSIX`, and English locales.
 pub fn is_english_locale(locale: &str) -> bool {
     let l = locale.to_lowercase();
     l == "c" || l == "posix" || l.starts_with("en")
 }
 
-/// Determine whether the given man arguments indicate a non-translation operation
-/// (help, version, keyword search, etc.) that should bypass the translation process.
+/// Return true for man options that do not request a page for translation.
 pub fn should_bypass_translation(args: &[String]) -> bool {
-    // Short flags that indicate a bypass operation. Also matches when they
-    // appear inside a combined cluster such as `-kh`.
     const BYPASS_SHORT_FLAGS: &[char] = &['h', 'V', 'k', 'f', 'K', 'l'];
 
     for arg in args {
@@ -39,7 +33,6 @@ pub fn should_bypass_translation(args: &[String]) -> bool {
             return true;
         }
 
-        // Combined short options, e.g. `-kh`: bypass if any flag is present.
         if arg.len() > 2
             && arg.starts_with('-')
             && !arg.starts_with("--")

@@ -8,13 +8,10 @@ pub struct Config {
     pub active_model: String,
     pub api_key: String,
     pub api_url: String,
-    /// Thinking mode for DeepSeek V4 models: "enabled" or "disabled".
-    /// Disabled by default — translating man pages does not need chain-of-thought
-    /// reasoning, and thinking mode dramatically increases latency and output
-    /// size (the model streams `reasoning_content` before the answer).
+    /// "enabled" or "disabled".
     #[serde(default = "default_thinking")]
     pub thinking: String,
-    /// Reasoning effort used when thinking mode is enabled: "low", "high" or "max".
+    /// "low", "high" or "max"; used only when thinking is enabled.
     #[serde(default = "default_effort")]
     pub reasoning_effort: String,
 }
@@ -28,10 +25,7 @@ fn default_effort() -> String {
 }
 
 impl Config {
-    /// Load the configuration from `~/.local/share/woman/config.json`.
-    /// Returns default configuration if the file does not exist.
-    /// Prints a warning (but still returns defaults) when the file exists but
-    /// cannot be read or parsed, so real problems are not silently hidden.
+    /// Load the config file, returning defaults if it is missing or unreadable.
     pub fn load() -> Self {
         let default_config = Config {
             active_model: String::new(),
@@ -53,14 +47,22 @@ impl Config {
         let mut file = match File::open(&path) {
             Ok(f) => f,
             Err(e) => {
-                eprintln!("[woman] Warning: could not open config {}: {}", path.display(), e);
+                eprintln!(
+                    "[woman] Warning: could not open config {}: {}",
+                    path.display(),
+                    e
+                );
                 return default_config;
             }
         };
 
         let mut content = String::new();
         if let Err(e) = file.read_to_string(&mut content) {
-            eprintln!("[woman] Warning: could not read config {}: {}", path.display(), e);
+            eprintln!(
+                "[woman] Warning: could not read config {}: {}",
+                path.display(),
+                e
+            );
             return default_config;
         }
 
@@ -77,13 +79,11 @@ impl Config {
         }
     }
 
-    /// Save the configuration to `~/.local/share/woman/config.json`.
-    /// Writes atomically (temp file + rename) and restricts the file to
-    /// owner-only permissions (0600) since it contains the API key.
+    /// Write atomically and restrict permissions to the owner because the file
+    /// contains the API key.
     pub fn save(&self) -> Result<(), String> {
         let path = get_config_path()?;
 
-        // Ensure the directory exists
         if let Some(parent) = path.parent() {
             create_dir_all(parent)
                 .map_err(|e| format!("Failed to create config directory: {}", e))?;
@@ -102,7 +102,6 @@ impl Config {
                 .map_err(|e| format!("Failed to sync config file: {}", e))?;
         }
 
-        // The config holds a plaintext API key — make it owner-readable only.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -117,8 +116,7 @@ impl Config {
     }
 }
 
-/// Get the woman data directory: `$XDG_DATA_HOME/woman` if set,
-/// otherwise `~/.local/share/woman`.
+/// Return `$XDG_DATA_HOME/woman`, or `~/.local/share/woman` when unset.
 pub fn get_woman_dir() -> Result<PathBuf, String> {
     if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
         && !xdg.is_empty()
@@ -133,7 +131,6 @@ pub fn get_woman_dir() -> Result<PathBuf, String> {
         .join("woman"))
 }
 
-/// Get the configuration file path: `~/.local/share/woman/config.json`.
 fn get_config_path() -> Result<PathBuf, String> {
     Ok(get_woman_dir()?.join("config.json"))
 }
@@ -144,8 +141,6 @@ mod tests {
 
     #[test]
     fn test_defaults_for_new_fields() {
-        // Config files written by older versions (without the thinking fields)
-        // must still parse, falling back to thinking=disabled / effort=low.
         let cfg: Config = serde_json::from_str(
             r#"{"active_model":"deepseek-v4-flash","api_key":"k","api_url":""}"#,
         )

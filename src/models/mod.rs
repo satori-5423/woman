@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 
 pub mod deepseek;
 
-/// Information about an available model from a provider.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ModelInfo {
     pub id: String,
@@ -12,25 +11,14 @@ pub struct ModelInfo {
     pub owned_by: String,
 }
 
-/// Trait that every model provider (DeepSeek, OpenAI, etc.) must implement.
 pub trait ModelProvider {
-    /// Human-readable provider name (e.g. "DeepSeek").
     fn name(&self) -> &str;
 
-    /// Default API base URL for this provider.
     fn default_api_url(&self) -> &str;
 
-    /// Fetch the list of available models from the provider's API.
-    /// Requires a valid API key for authorization.
     fn fetch_models(&self, api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>, String>;
-
-    /// Get the chat completions endpoint path relative to the API base URL.
-    fn completions_path(&self) -> &str {
-        "/chat/completions"
-    }
 }
 
-/// Registry of all supported model providers.
 pub fn get_provider(name: &str) -> Option<Box<dyn ModelProvider>> {
     match name.to_lowercase().as_str() {
         "deepseek" => Some(Box::new(deepseek::DeepSeekProvider)),
@@ -38,13 +26,11 @@ pub fn get_provider(name: &str) -> Option<Box<dyn ModelProvider>> {
     }
 }
 
-/// List all registered provider names.
 pub fn list_providers() -> Vec<&'static str> {
     vec!["deepseek"]
 }
 
-/// Guess which provider handles the given model name.
-/// Scans registered provider names against the model string (case-insensitive).
+/// Match a provider by name contained in the model string.
 pub fn infer_provider_from_model(model: &str) -> &str {
     let lower = model.to_lowercase();
     for name in list_providers() {
@@ -55,9 +41,7 @@ pub fn infer_provider_from_model(model: &str) -> &str {
     "deepseek"
 }
 
-/// Resolve the effective API base URL:
-/// - If `configured_url` is non-empty, the user has set a custom URL; use it.
-/// - Otherwise, look up the provider's default URL (inferred from the model name).
+/// Use the configured URL when present, otherwise the inferred provider default.
 pub fn resolve_api_url(configured_url: &str, model: &str) -> String {
     if !configured_url.is_empty() {
         return configured_url.to_string();

@@ -16,13 +16,10 @@ struct ChatRequest {
     messages: Vec<ChatMessage>,
     temperature: f64,
     stream: bool,
-    /// DeepSeek V4 thinking-mode toggle (OpenAI format: `{"thinking": {"type": ...}}`).
-    /// `type: "disabled"` turns off chain-of-thought reasoning, which otherwise
-    /// streams a large `reasoning_content` payload before the answer and makes
-    /// translation take minutes for small pages.
+    /// DeepSeek V4 thinking toggle: `{"thinking":{"type":"enabled|disabled"}}`.
     #[serde(skip_serializing_if = "Option::is_none")]
     thinking: Option<Thinking>,
-    /// Reasoning effort ("low"/"high"/"max"), only meaningful when thinking is enabled.
+    /// Used only when thinking is enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning_effort: Option<String>,
 }
@@ -45,7 +42,7 @@ struct ChatResponse {
 
 /// Read a cached translation, apply the current roff normalization, and write
 /// it back if the content changed.
-pub fn ensure_cached_file_has_no_adjust(path: &std::path::Path) -> Result<(), String> {
+pub fn refresh_cached_translation(path: &std::path::Path) -> Result<(), String> {
     let content = crate::gzip::read_gzip_file(path)?;
     let fixed = crate::formatting::finalize_roff(&content);
     if fixed != content {
@@ -74,18 +71,9 @@ fn dump_response_body(body: &[u8], filename: &str) {
     }
 }
 
-/// Read a blocking response body incrementally, stopping as soon as the
-/// terminal SSE event `data: [DONE]` is observed (or the body ends).
-///
-/// With a plain `response.bytes()`, we would wait for the server to close the
-/// HTTP body even after it has already sent the final `data: [DONE]` event;
-/// some servers/CDNs hold the connection open after the last event, which
-/// makes `bytes()` block for a long time. Stopping at `[DONE]` avoids that.
-///
-/// A size cap derived from the source length guards against a model that runs
-/// away generating a huge amount of output (e.g. hundreds of thousands of
-/// tokens for a small man page), so the user gets a clear error instead of
-/// waiting several minutes.
+/// Read the body incrementally and stop at the terminal SSE event instead of
+/// waiting for the server to close the connection. The size cap limits runaway
+/// model output relative to the source page.
 fn read_sse_body(
     mut response: reqwest::blocking::Response,
     source_len: usize,
@@ -93,9 +81,6 @@ fn read_sse_body(
 ) -> Result<Vec<u8>, String> {
     use std::io::Read;
 
-    // Generous cap: 50x the source size, with a 1 MiB floor. A translation of
-    // a man page is normally about the same size as the source; anything far
-    // beyond this indicates a runaway model.
     let max_bytes = std::cmp::max(source_len * 50, 1_000_000);
 
     let mut body = Vec::new();
@@ -105,7 +90,7 @@ fn read_sse_body(
             .read(&mut buf)
             .map_err(|e| format!("Failed to read response body: {}", e))?;
         if n == 0 {
-            break; // body fully received
+            break;
         }
         body.extend_from_slice(&buf[..n]);
         if sse_done_received(&body) {
@@ -127,19 +112,16 @@ fn read_sse_body(
     Ok(body)
 }
 
-/// Check whether the accumulated SSE body contains the terminal `data: [DONE]`
-/// event at a line boundary, with nothing but whitespace before the line end
-/// (so `data: [DONE]foo` is not mistaken for the terminal event).
+/// Check for the terminal `data: [DONE]` event at a line boundary, allowing
+/// trailing whitespace-only content on that line.
 fn sse_done_received(body: &[u8]) -> bool {
     const DONE: &[u8] = b"data: [DONE]";
     body.windows(DONE.len())
         .position(|w| w == DONE)
         .map(|pos| {
-            // Must be at the start of a line.
             if pos != 0 && body[pos - 1] != b'\n' {
                 return false;
             }
-            // The rest of the line after `[DONE]` must be only whitespace.
             let after = &body[pos + DONE.len()..];
             let end = after
                 .iter()
@@ -152,11 +134,7 @@ fn sse_done_received(body: &[u8]) -> bool {
         .unwrap_or(false)
 }
 
-/// Translates the given roff man page content into the target locale.
-/// `api_url` should be the resolved API base URL (from config or provider default).
-///
-/// Uses streaming mode (`stream: true`) to keep the connection alive during
-/// long-running translation requests, preventing CDN/proxy timeouts.
+/// Translate roff content into `locale` using the configured chat endpoint.
 pub fn translate_man_page(
     content: &str,
     locale: &str,
@@ -228,9 +206,6 @@ pub fn translate_man_page(
         ));
     }
 
-    // Read the SSE streaming response body, stopping as soon as the terminal
-    // `data: [DONE]` event arrives instead of waiting for the server to close
-    // the connection (which some servers/CDNs hold open after the last event).
     let body_bytes = read_sse_body(response, content.len(), debug)?;
     if debug {
         dump_response_body(&body_bytes, "last_response.txt");
@@ -243,7 +218,6 @@ pub fn translate_man_page(
 
     let body_text = String::from_utf8_lossy(&body_bytes);
 
-    // If the response is JSON (non-streaming fallback), parse it directly.
     if let Ok(parsed) = serde_json::from_str::<ChatResponse>(&body_text) {
         if parsed.choices.is_empty() {
             return Err("API response contained no choices".to_string());
@@ -259,7 +233,6 @@ pub fn translate_man_page(
         return Ok(fixed);
     }
 
-    // Otherwise, parse as SSE stream.
     let translated = parse_sse_stream(&body_text)?;
     if debug {
         eprintln!(
@@ -281,8 +254,7 @@ pub fn translate_man_page(
     Ok(fixed)
 }
 
-/// Parse a Server-Sent Events (SSE) stream and extract the concatenated content
-/// from chat completion chunks.
+/// Concatenate the content deltas from an SSE chat completion stream.
 fn parse_sse_stream(body: &str) -> Result<String, String> {
     #[derive(Deserialize)]
     struct StreamChoice {
@@ -308,8 +280,6 @@ fn parse_sse_stream(body: &str) -> Result<String, String> {
             continue;
         }
 
-        // Each event may have multiple lines; extract the "data:" line.
-        // Accept both `data: {json}` and `data:{json}` forms.
         for line in event.lines() {
             let line = line.trim();
             if line == "data: [DONE]" {
@@ -330,12 +300,10 @@ fn parse_sse_stream(body: &str) -> Result<String, String> {
                 if let Some(choice) = chunk.choices.first() {
                     full_content.push_str(&choice.delta.content);
                 }
-            } else if let Ok(value) = serde_json::from_str::<serde_json::Value>(data) {
-                // Surface API errors sent as SSE events instead of silently
-                // reporting an empty translation.
-                if let Some(err) = value.get("error") {
-                    return Err(format!("API streaming error: {}", err));
-                }
+            } else if let Ok(value) = serde_json::from_str::<serde_json::Value>(data)
+                && let Some(err) = value.get("error")
+            {
+                return Err(format!("API streaming error: {}", err));
             }
         }
     }
@@ -360,7 +328,6 @@ mod tests {
 
     #[test]
     fn test_chat_request_thinking_disabled_serialization() {
-        // Thinking disabled → send `{"thinking":{"type":"disabled"}}`, no effort.
         let req = ChatRequest {
             model: "deepseek-v4-flash".to_string(),
             messages: vec![],
@@ -402,11 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn test_read_sse_body_stops_at_done() {
-        // A fake response is hard to construct without a real server, so we
-        // just verify the helper's early-exit logic via `sse_done_received`
-        // (already covered above) and that `parse_sse_stream` handles the
-        // `data:`-without-space form.
+    fn test_parse_sse_stream_compact_data_prefix() {
         let body = "data:{\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\n\
                     data:{\"choices\":[{\"delta\":{\"content\":\"世界\"}}]}\n\n\
                     data: [DONE]\n\n";
