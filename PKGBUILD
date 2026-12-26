@@ -1,5 +1,5 @@
-# Maintainer: satori-5423 <suxue2746841150@gmail.com>
-# Contributor: satori-5423 <suxue2746841150@gmail.com>
+# Maintainer: satori-5423 <develop@satori-5423.com>
+# Contributor: satori-5423 <develop@satori-5423.com>
 
 pkgname=woman
 pkgver=0.3.0
@@ -19,8 +19,7 @@ optdepends=(
 )
 makedepends=('cargo')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/satori-5423/woman/archive/v$pkgver.tar.gz")
-# Update after pushing the v0.3.0 tag: updpkgsums
-sha256sums=('SKIP')
+sha256sums=('cc9e8a5cb7f65b7ead377061700cc1a4055e89ee980d4807ce78e54dd134b4b6')
 
 build() {
     cd "$srcdir/$pkgname-$pkgver"
