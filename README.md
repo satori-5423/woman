@@ -2,7 +2,7 @@
 
 <p align="center"><strong>English</strong> | <a href="README.zh-CN.md">中文</a></p>
 
-**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, sends the roff source to an OpenAI-compatible chat completions API, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
+**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, extracts its prose into structured text segments, sends them to the configured provider, reassembles the roff structure in code, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
 
 ## Features
 

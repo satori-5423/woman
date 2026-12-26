@@ -83,7 +83,8 @@ roff 宏、行内转义、表格、原样输出块和页面布局由
 .BR secret-tool (1)
 将当前提供商的 API 密钥保存到系统密钥环。省略
 .I key
-时从标准输入读取。传入空字符串可删除当前提供商的密钥。
+时从标准输入读取。传入空密钥参数可删除当前提供商的密钥；
+空的标准输入会报错。
 .TP
 .BI "model set-url " url
 为当前提供商设置自定义 API 基础 URL。传入空字符串可恢复提供商默认地址。
@@ -103,7 +104,10 @@ roff 宏、行内转义、表格、原样输出块和页面布局由
 .B ollama
 提供商。
 .SH 提供商
-所有 HTTP 提供商均使用兼容 OpenAI 的对话补全接口。
+.BR openai "、 " deepseek " 和 " opencode-go
+使用兼容 OpenAI 的对话补全接口；
+.B ollama
+使用原生对话接口。
 .TP
 .B openai
 通用 OpenAI 兼容接口，默认基础 URL 为
@@ -158,7 +162,7 @@ OpenCode Go 接口，默认基础 URL 为
 .B 1
 或
 .B true
-时输出耗时诊断并保存原始 API 响应，用于调试。
+时，为 OpenAI 兼容 HTTP 传输输出耗时诊断并保存原始响应内容，用于调试。
 .TP
 .BR LC_ALL "、" LC_MESSAGES "、" LANG
 语言环境选择。

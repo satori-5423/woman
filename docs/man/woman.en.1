@@ -96,7 +96,8 @@ Store the API key for the active provider in the system keyring through
 If
 .I key
 is omitted, the key is read from standard input.
-An empty value removes the stored key for the active provider.
+Passing an empty key argument clears the stored key for the active provider.
+Empty standard input is rejected.
 .TP
 .BI "model set-url " url
 Set a custom API base URL for the active provider.
@@ -121,7 +122,11 @@ This setting is available only for the
 .B ollama
 provider.
 .SH PROVIDERS
-All HTTP providers use an OpenAI-compatible chat completions interface.
+The
+.BR openai ", " deepseek ", and " opencode-go
+providers use OpenAI-compatible chat completions interfaces.
+.B ollama
+uses its native chat API.
 .TP
 .B openai
 Generic OpenAI-compatible endpoint.
@@ -187,7 +192,8 @@ Set to
 .B 1
 or
 .B true
-to print timing diagnostics and save raw API responses for debugging.
+to print timing diagnostics and save raw response bodies for the
+OpenAI-compatible HTTP transport.
 .TP
 .BR LC_ALL ", " LC_MESSAGES ", " LANG
 Locale selection.
