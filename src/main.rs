@@ -8,11 +8,14 @@ use woman::locale;
 use woman::models;
 use woman::translator;
 
+mod man_args;
+mod model_commands;
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() > 1 && (args[1] == "model" || args[1] == "--model") {
-        handle_model_subcommand(&args);
+        model_commands::handle(&args);
         return;
     }
 
@@ -40,7 +43,7 @@ fn main() {
         //
         // In man-db, a trailing colon in MANPATH inserts the system default
         // search path at that point, so "<fish>:" means "fish first, then default".
-        if let Some(fish_man_dir) = get_fish_man_dir() {
+        if let Some(fish_man_dir) = man_args::get_fish_man_dir() {
             let existing = std::env::var("MANPATH").unwrap_or_default();
             let new_manpath = if existing.is_empty() {
                 format!("{}:", fish_man_dir.display())
@@ -142,11 +145,7 @@ fn main() {
         }
     }
 
-    let has_w = args[1..]
-        .iter()
-        .any(|arg| arg == "-w" || arg == "--path" || arg == "--where");
-
-    if has_w {
+    if man_args::requests_path_output(&args[1..]) {
         for p in translated_paths {
             println!("{}", p.to_string_lossy());
         }
@@ -158,215 +157,15 @@ fn main() {
     // -T device, -M path) — but drop -w/--path/--where, section numbers and
     // page names, because we pass the translated file paths directly (they
     // already encode the section).
-    let mut man_args = build_man_args(&args[1..]);
+    let mut final_args = man_args::build_man_args(&args[1..]);
 
     for p in translated_paths {
-        man_args.push(p.to_string_lossy().into_owned());
+        final_args.push(p.to_string_lossy().into_owned());
     }
 
-    let err = std::process::Command::new("man").args(&man_args).exec();
+    let err = std::process::Command::new("man").args(&final_args).exec();
     eprintln!("Failed to execute man: {}", err);
     std::process::exit(1);
-}
-
-fn handle_model_subcommand(args: &[String]) {
-    let subcommand = args.get(2).map(|s| s.as_str()).unwrap_or("help");
-    match subcommand {
-        "list" => cmd_list_models(),
-        "show" => cmd_show_config(),
-        "set-model" => cmd_set_model(args),
-        "set-key" => cmd_set_key(args),
-        "set-url" => cmd_set_url(args),
-        "set-thinking" => cmd_set_thinking(args),
-        "set-effort" => cmd_set_effort(args),
-        _ => print_model_help(),
-    }
-}
-
-fn cmd_list_models() {
-    let cfg = config::Config::load();
-
-    if cfg.api_key.is_empty() {
-        eprintln!("Error: API key is not configured.");
-        eprintln!("Please set it first: woman model set-key <api_key>");
-        std::process::exit(1);
-    }
-
-    let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
-    let provider_name = models::infer_provider_from_model(&cfg.active_model);
-
-    eprintln!("[woman] Fetching available models from {}...", api_url);
-
-    match models::get_provider(provider_name) {
-        Some(provider) => {
-            println!("Available Models — {}:", provider.name());
-            match provider.fetch_models(&cfg.api_key, &api_url) {
-                Ok(model_list) => {
-                    if model_list.is_empty() {
-                        println!("  (no models returned)");
-                    } else {
-                        for m in &model_list {
-                            println!("  * {}", m.id);
-                        }
-                    }
-                }
-                Err(e) => {
-                    eprintln!("Error fetching models: {}", e);
-                    std::process::exit(1);
-                }
-            }
-        }
-        None => {
-            eprintln!(
-                "Error: No model provider found for model '{}'.",
-                cfg.active_model
-            );
-            eprintln!("Supported providers: {:?}", models::list_providers());
-            std::process::exit(1);
-        }
-    }
-}
-
-fn cmd_show_config() {
-    let cfg = config::Config::load();
-    let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
-
-    println!(
-        "Active Model: {}",
-        if cfg.active_model.is_empty() {
-            "<not set>"
-        } else {
-            &cfg.active_model
-        }
-    );
-    println!("API URL:      {}", api_url);
-    if !cfg.api_url.is_empty() {
-        println!("  (custom override)");
-    }
-
-    let masked_key = mask_api_key(&cfg.api_key);
-    println!("API Key:      {}", masked_key);
-    println!(
-        "Thinking:     {}",
-        if cfg.thinking.eq_ignore_ascii_case("enabled") {
-            "enabled"
-        } else {
-            "disabled"
-        }
-    );
-    if cfg.thinking.eq_ignore_ascii_case("enabled") {
-        println!("Effort:       {}", cfg.reasoning_effort);
-    }
-}
-
-fn cmd_set_model(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the model name.");
-        eprintln!("Usage: woman model set-model <model_name>");
-        std::process::exit(1);
-    }
-    let mut cfg = config::Config::load();
-    cfg.active_model = args[3].clone();
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        std::process::exit(1);
-    });
-    println!("Model updated to: {}", cfg.active_model);
-}
-
-fn cmd_set_key(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the API key.");
-        eprintln!("Usage: woman model set-key <api_key>");
-        std::process::exit(1);
-    }
-    let mut cfg = config::Config::load();
-    cfg.api_key = args[3].clone();
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        std::process::exit(1);
-    });
-    println!("API key updated successfully.");
-}
-
-fn cmd_set_url(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the API base URL.");
-        eprintln!("Usage: woman model set-url <api_url>");
-        std::process::exit(1);
-    }
-    let mut cfg = config::Config::load();
-    cfg.api_url = args[3].clone();
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        std::process::exit(1);
-    });
-    println!("API URL updated to: {}", cfg.api_url);
-}
-
-fn cmd_set_thinking(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify 'enabled' or 'disabled'.");
-        eprintln!("Usage: woman model set-thinking <enabled|disabled>");
-        std::process::exit(1);
-    }
-    let value = args[3].to_ascii_lowercase();
-    if value != "enabled" && value != "disabled" {
-        eprintln!("Error: thinking mode must be 'enabled' or 'disabled'.");
-        std::process::exit(1);
-    }
-    let mut cfg = config::Config::load();
-    cfg.thinking = value;
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        std::process::exit(1);
-    });
-    println!("Thinking mode set to: {}", cfg.thinking);
-}
-
-fn cmd_set_effort(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the reasoning effort.");
-        eprintln!("Usage: woman model set-effort <low|high|max>");
-        std::process::exit(1);
-    }
-    let value = args[3].to_ascii_lowercase();
-    if !["low", "high", "max"].contains(&value.as_str()) {
-        eprintln!("Error: effort must be one of: low, high, max.");
-        std::process::exit(1);
-    }
-    let mut cfg = config::Config::load();
-    cfg.reasoning_effort = value;
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        std::process::exit(1);
-    });
-    println!("Reasoning effort set to: {}", cfg.reasoning_effort);
-}
-
-fn print_model_help() {
-    println!("woman model management commands:");
-    println!("  woman model list                  List available models");
-    println!("  woman model show                  Show current configuration");
-    println!("  woman model set-model <name>      Set the active model name");
-    println!("  woman model set-key <key>         Set the API key for the active model");
-    println!("  woman model set-url <url>         Set the custom API base URL");
-    println!("  woman model set-thinking <on|off> Enable or disable thinking mode (default: off)");
-    println!("  woman model set-effort <e>        Set reasoning effort: low|high|max (thinking mode only)");
-}
-
-fn mask_api_key(key: &str) -> String {
-    if key.is_empty() {
-        return "<not set>".to_string();
-    }
-    let chars: Vec<char> = key.chars().collect();
-    if chars.len() > 8 {
-        let head: String = chars[..4].iter().collect();
-        let tail: String = chars[chars.len() - 4..].iter().collect();
-        format!("{}••••••••{}", head, tail)
-    } else {
-        "••••••••".to_string()
-    }
 }
 
 fn get_translated_path(original_path: &Path, locale: &str) -> Result<PathBuf, String> {
@@ -379,104 +178,4 @@ fn get_translated_path(original_path: &Path, locale: &str) -> Result<PathBuf, St
     }
 
     Ok(translations_dir.join(components.as_path()))
-}
-
-/// Returns the fish shell's man directory if it exists.
-/// Fish ships its own man pages (for builtins) under
-/// `$__fish_man_dir` which defaults to e.g. `/usr/share/fish/man`.
-/// When running under fish, prepend this directory to MANPATH
-/// so that `man -w` finds fish-specific pages before the
-/// system-wide POSIX variants.
-fn get_fish_man_dir() -> Option<PathBuf> {
-    // Check the standard install locations for fish.
-    let candidates = ["/usr/share/fish/man", "/usr/local/share/fish/man"];
-    for dir in &candidates {
-        let path = Path::new(dir);
-        if path.is_dir() {
-            return Some(path.to_path_buf());
-        }
-    }
-    None
-}
-
-/// man-db short options that consume the following argument as their value.
-const MAN_SHORT_VALUE_OPTIONS: &[&str] = &[
-    "-C", "-E", "-L", "-M", "-P", "-R", "-S", "-T", "-e", "-m", "-p", "-r",
-];
-
-/// man-db long options that consume the following argument as their value
-/// (the `--opt=value` form is handled separately).
-const MAN_LONG_VALUE_OPTIONS: &[&str] = &[
-    "--config-file",
-    "--encoding",
-    "--locale",
-    "--manpath",
-    "--pager",
-    "--preprocessor",
-    "--prompt",
-    "--recode",
-    "--sections",
-    "--systems",
-    "--troff-device",
-];
-
-/// Options handled by woman itself and stripped from the final man invocation.
-const MAN_STRIPPED_OPTIONS: &[&str] = &["-w", "--path", "--where"];
-
-/// Reconstruct the arguments for the final `man` call: keep every flag (and
-/// the value of options that require one), drop section numbers and page
-/// names (the translated paths are appended separately).
-fn build_man_args(args: &[String]) -> Vec<String> {
-    let mut result = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        let arg = &args[i];
-
-        if MAN_STRIPPED_OPTIONS.contains(&arg.as_str()) {
-            i += 1;
-            continue;
-        }
-
-        if arg.starts_with("--") {
-            // `--opt=value` or a bare long flag.
-            if arg.contains('=') || !MAN_LONG_VALUE_OPTIONS.contains(&arg.as_str()) {
-                result.push(arg.clone());
-                i += 1;
-                continue;
-            }
-            // Long option expecting a value in the next argument.
-            result.push(arg.clone());
-            if let Some(value) = args.get(i + 1) {
-                result.push(value.clone());
-                i += 1;
-            }
-            i += 1;
-            continue;
-        }
-
-        if arg.starts_with('-') && arg.len() > 1 {
-            // Short option (possibly a cluster such as `-aP`). If the first
-            // option in the cluster requires a value and it is not attached
-            // (e.g. `-P cat`), consume the next argument as its value.
-            let first = &arg[..2];
-            if MAN_SHORT_VALUE_OPTIONS.contains(&first) {
-                result.push(arg.clone());
-                if arg.len() == 2
-                    && let Some(value) = args.get(i + 1)
-                {
-                    result.push(value.clone());
-                    i += 1;
-                }
-                i += 1;
-                continue;
-            }
-            result.push(arg.clone());
-            i += 1;
-            continue;
-        }
-
-        // Positional token: section number or page name — dropped.
-        i += 1;
-    }
-    result
 }
