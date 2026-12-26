@@ -49,7 +49,7 @@ complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from
 complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-thinking -d 'Set DeepSeek thinking mode'
 complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-effort   -d 'Set DeepSeek reasoning effort'
 
-complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-provider' -a 'openai deepseek ollama opencode-go' -d 'API provider'
+complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-provider' -a 'openai deepseek ollama opencode-go opencode' -d 'API provider'
 complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-thinking' -a 'enabled disabled' -d 'Thinking mode'
 complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-effort' -a 'low high max' -d 'Reasoning effort'
 

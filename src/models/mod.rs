@@ -7,9 +7,16 @@ use crate::config::Config;
 pub mod deepseek;
 pub mod ollama;
 pub mod openai;
+pub mod opencode;
 pub mod opencode_go;
 
 pub const USER_AGENT: &str = concat!("woman/", env!("CARGO_PKG_VERSION"));
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    Http,
+    OpenCodeCli,
+}
 
 pub trait ModelProvider: Sync {
     fn id(&self) -> &'static str;
@@ -23,6 +30,14 @@ pub trait ModelProvider: Sync {
     fn default_api_url(&self) -> &'static str;
 
     fn resolve_api_key(&self, configured_key: &str) -> Result<String, String>;
+
+    fn transport(&self) -> Transport {
+        Transport::Http
+    }
+
+    fn fetch_models(&self, api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>, String> {
+        fetch_http_models(api_key, api_url)
+    }
 
     fn supports_thinking(&self) -> bool {
         false
@@ -46,6 +61,7 @@ pub static PROVIDERS: &[&'static dyn ModelProvider] = &[
     &deepseek::PROVIDER,
     &ollama::PROVIDER,
     &opencode_go::PROVIDER,
+    &opencode::PROVIDER,
 ];
 
 pub fn resolve_provider(id: &str) -> Result<&'static dyn ModelProvider, String> {
@@ -123,7 +139,7 @@ pub struct ModelInfo {
     pub owned_by: String,
 }
 
-pub fn fetch_models(api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>, String> {
+pub fn fetch_http_models(api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>, String> {
     let client = Client::builder()
         .user_agent(USER_AGENT)
         .no_gzip()
@@ -187,6 +203,7 @@ mod tests {
                 "opencode-go",
                 "https://opencode.ai/inference/go/openai/v1",
             ),
+            ("opencode", "opencode", ""),
         ];
 
         for (input, id, default_url) in cases {
@@ -221,9 +238,11 @@ mod tests {
         let openai = resolve_provider("openai").unwrap();
         let deepseek = resolve_provider("deepseek").unwrap();
         let ollama = resolve_provider("ollama").unwrap();
+        let opencode = resolve_provider("opencode").unwrap();
 
         assert_eq!(resolve_api_key(openai, "configured").unwrap(), "configured");
         assert_eq!(resolve_api_key(ollama, "").unwrap(), "");
+        assert_eq!(resolve_api_key(opencode, "").unwrap(), "");
         assert!(resolve_api_key(openai, "").is_err());
         assert!(resolve_api_key(deepseek, "").is_err());
     }

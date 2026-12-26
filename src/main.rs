@@ -5,10 +5,11 @@ use std::process::ExitCode;
 
 use woman::cache;
 use woman::config;
+use woman::formatting;
 use woman::locale;
 use woman::man_args;
 use woman::manpage;
-use woman::models;
+use woman::models::{self, Transport};
 use woman::translator;
 
 mod model_commands;
@@ -125,14 +126,18 @@ fn run(args: &[String]) -> Result<i32, String> {
 
             let raw_content = manpage::read(original_path)
                 .map_err(|error| format!("Error reading source file: {}", error))?;
-            let translated_content = translator::translate_man_page(
-                &raw_content,
-                &locale,
-                &cfg,
-                *provider,
-                api_url,
-                api_key,
-            )
+            let translated_content = match provider.transport() {
+                Transport::Http => translator::translate_man_page(
+                    &raw_content,
+                    &locale,
+                    &cfg,
+                    *provider,
+                    api_url,
+                    api_key,
+                ),
+                Transport::OpenCodeCli => models::opencode::translate(&cfg, &locale, &raw_content)
+                    .map(|content| formatting::finalize_roff(&content)),
+            }
             .map_err(|error| format!("Error: {}", error))?;
             cache::write(&cached_path, &translated_content)
                 .map_err(|error| format!("Error writing cached translation: {}", error))?;

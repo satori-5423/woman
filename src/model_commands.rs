@@ -1,5 +1,5 @@
 use woman::config::{self, ReasoningEffort, ThinkingMode};
-use woman::models;
+use woman::models::{self, Transport};
 
 pub fn handle(args: &[String]) -> Result<(), String> {
     let subcommand = args.get(2).map(|s| s.as_str()).unwrap_or("help");
@@ -26,10 +26,15 @@ fn cmd_list_models() -> Result<(), String> {
     let api_url = models::resolve_api_url(provider, &cfg.api_url);
     let api_key = models::resolve_api_key(provider, &cfg.api_key)?;
 
-    eprintln!("[woman] Fetching available models from {}...", api_url);
+    if provider.transport() == Transport::OpenCodeCli {
+        eprintln!("[woman] Fetching available models from OpenCode CLI...");
+    } else {
+        eprintln!("[woman] Fetching available models from {}...", api_url);
+    }
     println!("Available Models — {}:", provider.name());
 
-    let model_list = models::fetch_models(&api_key, &api_url)
+    let model_list = provider
+        .fetch_models(&api_key, &api_url)
         .map_err(|e| format!("Error fetching models: {}", e))?;
 
     if model_list.is_empty() {
@@ -56,9 +61,13 @@ fn cmd_show_config() -> Result<(), String> {
             &cfg.active_model
         }
     );
-    println!("API URL:      {}", api_url);
-    if !cfg.api_url.is_empty() {
-        println!("  (custom override)");
+    if provider.transport() == Transport::OpenCodeCli {
+        println!("API URL:      <OpenCode CLI>");
+    } else {
+        println!("API URL:      {}", api_url);
+        if !cfg.api_url.is_empty() {
+            println!("  (custom override)");
+        }
     }
     if let Some(hint) = provider.credential_hint(&cfg.api_key) {
         println!("API Key:      {}", hint);
