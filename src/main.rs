@@ -92,20 +92,7 @@ fn run(args: &[String]) -> Result<i32, String> {
     }
 
     let cfg = config::Config::load();
-    if cfg.active_model.is_empty() {
-        return Err(
-            "Error: Active model is not configured.\nPlease set it using: woman model set-model <model_name>"
-                .to_string(),
-        );
-    }
-    if cfg.api_key.is_empty() {
-        return Err(
-            "Error: API key is not configured.\nPlease set it using: woman model set-key <api_key>"
-                .to_string(),
-        );
-    }
-    let api_url = models::resolve_api_url(&cfg.api_url);
-
+    let mut runtime: Option<(String, String)> = None;
     let mut translated_paths = Vec::new();
     for path_str in &original_paths {
         let original_path = Path::new(path_str);
@@ -113,6 +100,21 @@ fn run(args: &[String]) -> Result<i32, String> {
             cache::path_for(original_path, &locale).map_err(|error| format!("Error: {}", error))?;
 
         if !cached_path.exists() {
+            if cfg.active_model.is_empty() {
+                return Err(
+                    "Error: Active model is not configured.\nPlease set it using: woman model set-model <model_name>"
+                        .to_string(),
+                );
+            }
+            if runtime.is_none() {
+                let api_url = models::resolve_api_url(cfg.provider, &cfg.api_url);
+                let api_key = models::resolve_api_key(cfg.provider, &cfg.api_key)?;
+                runtime = Some((api_url, api_key));
+            }
+            let (api_url, api_key) = runtime
+                .as_ref()
+                .ok_or_else(|| "Error: provider configuration was not resolved".to_string())?;
+
             eprintln!(
                 "[woman] Translating {} to {} using model {}...",
                 original_path.display(),
@@ -123,7 +125,7 @@ fn run(args: &[String]) -> Result<i32, String> {
             let raw_content = manpage::read(original_path)
                 .map_err(|error| format!("Error reading source file: {}", error))?;
             let translated_content =
-                translator::translate_man_page(&raw_content, &locale, &cfg, &api_url)
+                translator::translate_man_page(&raw_content, &locale, &cfg, api_url, api_key)
                     .map_err(|error| format!("Error: {}", error))?;
             cache::write(&cached_path, &translated_content)
                 .map_err(|error| format!("Error writing cached translation: {}", error))?;

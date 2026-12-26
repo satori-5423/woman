@@ -3,7 +3,7 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
 
-use woman::config::Config;
+use woman::config::{Config, Provider, ReasoningEffort, ThinkingMode};
 use woman::translator;
 
 fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -40,8 +40,12 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
     }
 }
 
-#[test]
-fn translates_through_openai_compatible_endpoint() {
+fn mock_translation(
+    provider: Provider,
+    api_key: &str,
+    configure: impl FnOnce(&mut Config) + Send + 'static,
+    check_request: impl FnOnce(&str, &serde_json::Value) + Send + 'static,
+) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
 
@@ -52,27 +56,8 @@ fn translates_through_openai_compatible_endpoint() {
             .unwrap();
         let request = read_request(&mut stream);
         let (headers, body) = request.split_once("\r\n\r\n").unwrap();
-
-        assert!(headers.starts_with("POST /v1/chat/completions HTTP/1.1"));
-        assert!(
-            headers
-                .to_ascii_lowercase()
-                .contains("authorization: bearer test-key")
-        );
-
         let body: serde_json::Value = serde_json::from_str(body).unwrap();
-        assert_eq!(body["model"], "test-model");
-        assert_eq!(body["stream"], true);
-        assert_eq!(body["messages"][0]["role"], "system");
-        assert_eq!(body["messages"][1]["role"], "user");
-        assert!(
-            body["messages"][1]["content"]
-                .as_str()
-                .unwrap()
-                .contains(".TH TEST 1")
-        );
-        assert!(body.get("thinking").is_none());
-        assert!(body.get("reasoning_effort").is_none());
+        check_request(headers, &body);
 
         let event = |data: &str| format!("data: {}\n\n", data);
         let response = format!(
@@ -87,20 +72,95 @@ fn translates_through_openai_compatible_endpoint() {
     });
 
     let api_url = format!("http://{}/v1/", address);
-    let config = Config {
+    let mut config = Config {
+        provider,
         active_model: "test-model".to_string(),
-        api_key: "test-key".to_string(),
+        api_key: api_key.to_string(),
         api_url: api_url.clone(),
+        ..Config::default()
     };
-
+    configure(&mut config);
     let translated = translator::translate_man_page(
         ".TH TEST 1\n.SH NAME\ntest\n",
         "zh_CN.UTF-8",
         &config,
         &api_url,
+        api_key,
     )
     .unwrap();
-    assert!(translated.contains("你好世界"));
 
     server.join().unwrap();
+    translated
+}
+
+#[test]
+fn translates_through_openai_compatible_endpoint() {
+    let translated = mock_translation(
+        Provider::OpenAi,
+        "test-key",
+        |_| {},
+        |headers, body| {
+            let headers = headers.to_ascii_lowercase();
+            assert!(headers.starts_with("post /v1/chat/completions http/1.1"));
+            assert!(headers.contains("authorization: bearer test-key"));
+            assert!(headers.contains("user-agent: woman/"));
+            assert!(!headers.contains("x-opencode-session:"));
+
+            assert_eq!(body["model"], "test-model");
+            assert_eq!(body["stream"], true);
+            assert_eq!(body["messages"][0]["role"], "system");
+            assert_eq!(body["messages"][1]["role"], "user");
+            assert!(
+                body["messages"][1]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains(".TH TEST 1")
+            );
+            assert!(body.get("thinking").is_none());
+            assert!(body.get("reasoning_effort").is_none());
+        },
+    );
+    assert!(translated.contains("你好世界"));
+}
+
+#[test]
+fn adds_deepseek_options_only_for_deepseek_provider() {
+    mock_translation(
+        Provider::DeepSeek,
+        "test-key",
+        |config| {
+            config.thinking = ThinkingMode::Enabled;
+            config.reasoning_effort = ReasoningEffort::High;
+        },
+        |_, body| {
+            assert_eq!(body["thinking"]["type"], "enabled");
+            assert_eq!(body["reasoning_effort"], "high");
+        },
+    );
+}
+
+#[test]
+fn omits_authorization_for_keyless_ollama() {
+    mock_translation(
+        Provider::Ollama,
+        "",
+        |_| {},
+        |headers, _| {
+            assert!(!headers.to_ascii_lowercase().contains("authorization:"));
+        },
+    );
+}
+
+#[test]
+fn sends_opencode_session_header() {
+    mock_translation(
+        Provider::OpenCodeGo,
+        "go-key",
+        |_| {},
+        |headers, _| {
+            let headers = headers.to_ascii_lowercase();
+            assert!(headers.contains("authorization: bearer go-key"));
+            assert!(headers.contains("x-opencode-session: woman-"));
+        },
+    );
 }

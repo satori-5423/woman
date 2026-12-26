@@ -1,7 +1,7 @@
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::config::Config;
+use crate::config::{Config, Provider, ReasoningEffort, ThinkingMode};
 use crate::models;
 use crate::prompts;
 
@@ -17,6 +17,44 @@ struct ChatRequest {
     messages: Vec<ChatMessage>,
     temperature: f64,
     stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<Thinking>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<ReasoningEffort>,
+}
+
+#[derive(Serialize)]
+struct Thinking {
+    #[serde(rename = "type")]
+    kind: ThinkingMode,
+}
+
+fn build_chat_request(config: &Config, locale: &str, content: &str) -> ChatRequest {
+    let deepseek = config.provider == Provider::DeepSeek;
+    let thinking_enabled = deepseek && config.thinking == ThinkingMode::Enabled;
+
+    ChatRequest {
+        model: config.active_model.clone(),
+        messages: vec![
+            ChatMessage {
+                role: "system".to_string(),
+                content: prompts::build_system_prompt(locale),
+            },
+            ChatMessage {
+                role: "user".to_string(),
+                content: format!(
+                    "Here is the original English man page content:\n\n{}",
+                    content
+                ),
+            },
+        ],
+        temperature: 0.0,
+        stream: true,
+        thinking: deepseek.then_some(Thinking {
+            kind: config.thinking,
+        }),
+        reasoning_effort: thinking_enabled.then_some(config.reasoning_effort),
+    }
 }
 
 #[derive(Deserialize)]
@@ -117,8 +155,10 @@ pub fn translate_man_page(
     locale: &str,
     config: &Config,
     api_url: &str,
+    api_key: &str,
 ) -> Result<String, String> {
     let client = Client::builder()
+        .user_agent(models::USER_AGENT)
         .timeout(std::time::Duration::from_secs(300))
         .no_gzip()
         .no_brotli()
@@ -126,36 +166,20 @@ pub fn translate_man_page(
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
-    let system_prompt = prompts::build_system_prompt(locale);
-
-    let request_body = ChatRequest {
-        model: config.active_model.clone(),
-        messages: vec![
-            ChatMessage {
-                role: "system".to_string(),
-                content: system_prompt,
-            },
-            ChatMessage {
-                role: "user".to_string(),
-                content: format!(
-                    "Here is the original English man page content:\n\n{}",
-                    content
-                ),
-            },
-        ],
-        temperature: 0.0,
-        stream: true,
-    };
-
+    let request_body = build_chat_request(config, locale, content);
     let url = models::chat_completions_url(api_url);
 
     let debug = debug_enabled();
     let t0 = std::time::Instant::now();
 
-    let response = client
-        .post(&url)
-        .header("Authorization", format!("Bearer {}", config.api_key))
-        .json(&request_body)
+    let mut request = client.post(&url).json(&request_body);
+    if !api_key.is_empty() {
+        request = request.header("Authorization", format!("Bearer {}", api_key));
+    }
+    if config.provider == Provider::OpenCodeGo {
+        request = request.header("x-opencode-session", models::opencode_session_id());
+    }
+    let response = request
         .send()
         .map_err(|e| format!("HTTP request failed: {}", e))?;
     if debug {
@@ -313,17 +337,50 @@ mod tests {
     }
 
     #[test]
-    fn test_chat_request_uses_openai_format() {
-        let req = ChatRequest {
-            model: "test-model".to_string(),
-            messages: vec![],
-            temperature: 0.0,
-            stream: true,
+    fn test_openai_compatible_request_omits_provider_fields() {
+        let config = Config {
+            provider: Provider::OpenAi,
+            active_model: "test-model".to_string(),
+            ..Config::default()
         };
+        let req = build_chat_request(&config, "zh_CN.UTF-8", ".TH TEST 1\n");
         let json = serde_json::to_string(&req).unwrap();
         assert!(json.contains("\"model\":\"test-model\""), "{}", json);
         assert!(json.contains("\"stream\":true"), "{}", json);
         assert!(!json.contains("thinking"), "{}", json);
+        assert!(!json.contains("reasoning_effort"), "{}", json);
+    }
+
+    #[test]
+    fn test_deepseek_request_includes_thinking_fields() {
+        let config = Config {
+            provider: Provider::DeepSeek,
+            active_model: "deepseek-test".to_string(),
+            thinking: ThinkingMode::Enabled,
+            reasoning_effort: ReasoningEffort::High,
+            ..Config::default()
+        };
+        let req = build_chat_request(&config, "zh_CN.UTF-8", ".TH TEST 1\n");
+        let json = serde_json::to_string(&req).unwrap();
+        assert!(
+            json.contains("\"thinking\":{\"type\":\"enabled\"}"),
+            "{}",
+            json
+        );
+        assert!(json.contains("\"reasoning_effort\":\"high\""), "{}", json);
+
+        let config = Config {
+            thinking: ThinkingMode::Disabled,
+            ..config
+        };
+        let json =
+            serde_json::to_string(&build_chat_request(&config, "zh_CN.UTF-8", ".TH TEST 1\n"))
+                .unwrap();
+        assert!(
+            json.contains("\"thinking\":{\"type\":\"disabled\"}"),
+            "{}",
+            json
+        );
         assert!(!json.contains("reasoning_effort"), "{}", json);
     }
 
