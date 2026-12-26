@@ -39,14 +39,15 @@ complete -c woman -n 'not __woman_in_model_mode' -a model  -d 'Manage API model 
 complete -c woman -n 'not __woman_in_model_mode' -l model -d 'Manage API model configuration'
 
 # model subcommands (only offered before one is picked)
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a list         -d 'List available models'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a show         -d 'Show current configuration'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a set-provider -d 'Set the API provider'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a set-model    -d 'Set the active model name'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a set-key      -d 'Set the API key'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a set-url      -d 'Set the API base URL'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a set-thinking -d 'Set DeepSeek thinking mode'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key set-url set-thinking set-effort' -a set-effort   -d 'Set DeepSeek reasoning effort'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a list         -d 'List available models'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a show         -d 'Show current configuration'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-provider -d 'Set the API provider'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-model    -d 'Set the active model name'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-key      -d 'Set the API key'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a clear-key    -d 'Remove the stored API key'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-url      -d 'Set the API base URL'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-thinking -d 'Set DeepSeek thinking mode'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-provider set-model set-key clear-key set-url set-thinking set-effort' -a set-effort   -d 'Set DeepSeek reasoning effort'
 
 complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-provider' -a 'openai deepseek ollama opencode-go' -d 'API provider'
 complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-thinking' -a 'enabled disabled' -d 'Thinking mode'

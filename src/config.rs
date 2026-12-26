@@ -5,44 +5,6 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Provider {
-    #[default]
-    #[serde(rename = "openai")]
-    OpenAi,
-    #[serde(rename = "deepseek")]
-    DeepSeek,
-    #[serde(rename = "ollama")]
-    Ollama,
-    #[serde(rename = "opencode-go")]
-    OpenCodeGo,
-}
-
-impl Provider {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::OpenAi => "openai",
-            Self::DeepSeek => "deepseek",
-            Self::Ollama => "ollama",
-            Self::OpenCodeGo => "opencode-go",
-        }
-    }
-}
-
-impl FromStr for Provider {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value.to_ascii_lowercase().as_str() {
-            "openai" | "openai-compatible" => Ok(Self::OpenAi),
-            "deepseek" => Ok(Self::DeepSeek),
-            "ollama" => Ok(Self::Ollama),
-            "opencode-go" => Ok(Self::OpenCodeGo),
-            _ => Err("provider must be one of: openai, deepseek, ollama, opencode-go".to_string()),
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ThinkingMode {
     Enabled,
@@ -103,10 +65,10 @@ impl FromStr for ReasoningEffort {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    #[serde(default)]
-    pub provider: Provider,
+    #[serde(default = "default_provider")]
+    pub provider: String,
     pub active_model: String,
     pub api_key: String,
     pub api_url: String,
@@ -116,6 +78,23 @@ pub struct Config {
     /// DeepSeek-specific reasoning effort, used only when thinking is enabled.
     #[serde(default)]
     pub reasoning_effort: ReasoningEffort,
+}
+
+fn default_provider() -> String {
+    "openai".to_string()
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            provider: default_provider(),
+            active_model: String::new(),
+            api_key: String::new(),
+            api_url: String::new(),
+            thinking: ThinkingMode::default(),
+            reasoning_effort: ReasoningEffort::default(),
+        }
+    }
 }
 
 impl Config {
@@ -258,7 +237,7 @@ mod tests {
     #[test]
     fn test_roundtrip() {
         let cfg = Config {
-            provider: Provider::DeepSeek,
+            provider: "deepseek".to_string(),
             active_model: "test-model".to_string(),
             api_key: "k".to_string(),
             api_url: "https://example.invalid/v1".to_string(),
@@ -276,7 +255,7 @@ mod tests {
             r#"{"active_model":"test-model","api_key":"k","api_url":"","thinking":"enabled","reasoning_effort":"high"}"#,
         )
         .unwrap();
-        assert_eq!(cfg.provider, Provider::OpenAi);
+        assert_eq!(cfg.provider, "openai");
         assert_eq!(cfg.thinking, ThinkingMode::Enabled);
         assert_eq!(cfg.reasoning_effort, ReasoningEffort::High);
     }
@@ -286,22 +265,13 @@ mod tests {
         let cfg: Config =
             serde_json::from_str(r#"{"active_model":"test-model","api_key":"k","api_url":""}"#)
                 .unwrap();
-        assert_eq!(cfg.provider, Provider::OpenAi);
+        assert_eq!(cfg.provider, "openai");
         assert_eq!(cfg.thinking, ThinkingMode::Disabled);
         assert_eq!(cfg.reasoning_effort, ReasoningEffort::Low);
     }
 
     #[test]
-    fn test_parses_provider_and_deepseek_options() {
-        assert_eq!(
-            "opencode-go".parse::<Provider>().unwrap(),
-            Provider::OpenCodeGo
-        );
-        assert_eq!(
-            "openai-compatible".parse::<Provider>().unwrap(),
-            Provider::OpenAi
-        );
-        assert!("unknown".parse::<Provider>().is_err());
+    fn test_parses_deepseek_options() {
         assert_eq!(
             "enabled".parse::<ThinkingMode>().unwrap(),
             ThinkingMode::Enabled
@@ -323,7 +293,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
 
         let cfg = Config {
-            provider: Provider::Ollama,
+            provider: "ollama".to_string(),
             active_model: "test-model".to_string(),
             api_key: String::new(),
             api_url: "http://127.0.0.1:11434/v1".to_string(),

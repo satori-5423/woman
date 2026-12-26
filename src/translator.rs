@@ -1,8 +1,9 @@
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
-use crate::config::{Config, Provider, ReasoningEffort, ThinkingMode};
-use crate::models;
+use crate::config::Config;
+use crate::models::{self, ModelProvider};
 use crate::prompts;
 
 #[derive(Serialize, Deserialize)]
@@ -17,22 +18,16 @@ struct ChatRequest {
     messages: Vec<ChatMessage>,
     temperature: f64,
     stream: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    thinking: Option<Thinking>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reasoning_effort: Option<ReasoningEffort>,
+    #[serde(flatten)]
+    extra: Map<String, Value>,
 }
 
-#[derive(Serialize)]
-struct Thinking {
-    #[serde(rename = "type")]
-    kind: ThinkingMode,
-}
-
-fn build_chat_request(config: &Config, locale: &str, content: &str) -> ChatRequest {
-    let deepseek = config.provider == Provider::DeepSeek;
-    let thinking_enabled = deepseek && config.thinking == ThinkingMode::Enabled;
-
+fn build_chat_request(
+    config: &Config,
+    provider: &dyn ModelProvider,
+    locale: &str,
+    content: &str,
+) -> ChatRequest {
     ChatRequest {
         model: config.active_model.clone(),
         messages: vec![
@@ -50,10 +45,7 @@ fn build_chat_request(config: &Config, locale: &str, content: &str) -> ChatReque
         ],
         temperature: 0.0,
         stream: true,
-        thinking: deepseek.then_some(Thinking {
-            kind: config.thinking,
-        }),
-        reasoning_effort: thinking_enabled.then_some(config.reasoning_effort),
+        extra: provider.extra_body(config),
     }
 }
 
@@ -154,6 +146,7 @@ pub fn translate_man_page(
     content: &str,
     locale: &str,
     config: &Config,
+    provider: &dyn ModelProvider,
     api_url: &str,
     api_key: &str,
 ) -> Result<String, String> {
@@ -166,7 +159,7 @@ pub fn translate_man_page(
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
-    let request_body = build_chat_request(config, locale, content);
+    let request_body = build_chat_request(config, provider, locale, content);
     let url = models::chat_completions_url(api_url);
 
     let debug = debug_enabled();
@@ -176,8 +169,8 @@ pub fn translate_man_page(
     if !api_key.is_empty() {
         request = request.header("Authorization", format!("Bearer {}", api_key));
     }
-    if config.provider == Provider::OpenCodeGo {
-        request = request.header("x-opencode-session", models::opencode_session_id());
+    for (name, value) in provider.extra_headers() {
+        request = request.header(name, value);
     }
     let response = request
         .send()
@@ -339,11 +332,12 @@ mod tests {
     #[test]
     fn test_openai_compatible_request_omits_provider_fields() {
         let config = Config {
-            provider: Provider::OpenAi,
+            provider: "openai".to_string(),
             active_model: "test-model".to_string(),
             ..Config::default()
         };
-        let req = build_chat_request(&config, "zh_CN.UTF-8", ".TH TEST 1\n");
+        let provider = models::resolve_provider("openai").unwrap();
+        let req = build_chat_request(&config, provider, "zh_CN.UTF-8", ".TH TEST 1\n");
         let json = serde_json::to_string(&req).unwrap();
         assert!(json.contains("\"model\":\"test-model\""), "{}", json);
         assert!(json.contains("\"stream\":true"), "{}", json);
@@ -353,14 +347,17 @@ mod tests {
 
     #[test]
     fn test_deepseek_request_includes_thinking_fields() {
+        use crate::config::{ReasoningEffort, ThinkingMode};
+
         let config = Config {
-            provider: Provider::DeepSeek,
+            provider: "deepseek".to_string(),
             active_model: "deepseek-test".to_string(),
             thinking: ThinkingMode::Enabled,
             reasoning_effort: ReasoningEffort::High,
             ..Config::default()
         };
-        let req = build_chat_request(&config, "zh_CN.UTF-8", ".TH TEST 1\n");
+        let provider = models::resolve_provider("deepseek").unwrap();
+        let req = build_chat_request(&config, provider, "zh_CN.UTF-8", ".TH TEST 1\n");
         let json = serde_json::to_string(&req).unwrap();
         assert!(
             json.contains("\"thinking\":{\"type\":\"enabled\"}"),
@@ -373,9 +370,8 @@ mod tests {
             thinking: ThinkingMode::Disabled,
             ..config
         };
-        let json =
-            serde_json::to_string(&build_chat_request(&config, "zh_CN.UTF-8", ".TH TEST 1\n"))
-                .unwrap();
+        let req = build_chat_request(&config, provider, "zh_CN.UTF-8", ".TH TEST 1\n");
+        let json = serde_json::to_string(&req).unwrap();
         assert!(
             json.contains("\"thinking\":{\"type\":\"disabled\"}"),
             "{}",

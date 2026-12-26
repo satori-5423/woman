@@ -1,4 +1,4 @@
-use woman::config::{self, Provider, ReasoningEffort, ThinkingMode};
+use woman::config::{self, ReasoningEffort, ThinkingMode};
 use woman::models;
 
 pub fn handle(args: &[String]) -> Result<(), String> {
@@ -9,6 +9,7 @@ pub fn handle(args: &[String]) -> Result<(), String> {
         "set-provider" => cmd_set_provider(args),
         "set-model" => cmd_set_model(args),
         "set-key" => cmd_set_key(args),
+        "clear-key" => cmd_clear_key(),
         "set-url" => cmd_set_url(args),
         "set-thinking" => cmd_set_thinking(args),
         "set-effort" => cmd_set_effort(args),
@@ -21,14 +22,12 @@ pub fn handle(args: &[String]) -> Result<(), String> {
 
 fn cmd_list_models() -> Result<(), String> {
     let cfg = config::Config::load();
-    let api_url = models::resolve_api_url(cfg.provider, &cfg.api_url);
-    let api_key = models::resolve_api_key(cfg.provider, &cfg.api_key)?;
+    let provider = models::resolve_provider(&cfg.provider)?;
+    let api_url = models::resolve_api_url(provider, &cfg.api_url);
+    let api_key = models::resolve_api_key(provider, &cfg.api_key)?;
 
     eprintln!("[woman] Fetching available models from {}...", api_url);
-    println!(
-        "Available Models — {}:",
-        models::provider_name(cfg.provider)
-    );
+    println!("Available Models — {}:", provider.name());
 
     let model_list = models::fetch_models(&api_key, &api_url)
         .map_err(|e| format!("Error fetching models: {}", e))?;
@@ -45,9 +44,10 @@ fn cmd_list_models() -> Result<(), String> {
 
 fn cmd_show_config() -> Result<(), String> {
     let cfg = config::Config::load();
-    let api_url = models::resolve_api_url(cfg.provider, &cfg.api_url);
+    let provider = models::resolve_provider(&cfg.provider)?;
+    let api_url = models::resolve_api_url(provider, &cfg.api_url);
 
-    println!("Provider:     {}", cfg.provider.as_str());
+    println!("Provider:     {}", provider.id());
     println!(
         "Active Model: {}",
         if cfg.active_model.is_empty() {
@@ -60,12 +60,12 @@ fn cmd_show_config() -> Result<(), String> {
     if !cfg.api_url.is_empty() {
         println!("  (custom override)");
     }
-    if cfg.provider == Provider::OpenCodeGo && cfg.api_key.is_empty() {
-        println!("API Key:      <OpenCode CLI>");
+    if let Some(hint) = provider.credential_hint(&cfg.api_key) {
+        println!("API Key:      {}", hint);
     } else {
         println!("API Key:      {}", mask_api_key(&cfg.api_key));
     }
-    if cfg.provider == Provider::DeepSeek {
+    if provider.supports_thinking() {
         println!("Thinking:     {}", cfg.thinking.as_str());
         if cfg.thinking == ThinkingMode::Enabled {
             println!("Effort:       {}", cfg.reasoning_effort.as_str());
@@ -75,21 +75,21 @@ fn cmd_show_config() -> Result<(), String> {
 }
 
 fn cmd_set_provider(args: &[String]) -> Result<(), String> {
-    let value = required_value(
-        args,
-        "provider",
-        "woman model set-provider <openai|deepseek|ollama|opencode-go>",
-    )?;
-    let provider: Provider = value
-        .parse()
-        .map_err(|error| format!("Error: {}.", error))?;
+    let value = required_value(args, "provider", "woman model set-provider <provider>")?;
+    let provider = models::resolve_provider(value)?;
     let mut cfg = config::Config::load();
-    if cfg.provider != provider {
-        cfg.provider = provider;
+
+    if cfg.provider != provider.id() {
+        cfg.provider = provider.id().to_string();
+        cfg.active_model.clear();
+        cfg.api_key.clear();
         cfg.api_url.clear();
+        cfg.thinking = ThinkingMode::default();
+        cfg.reasoning_effort = ReasoningEffort::default();
     }
+
     save(&cfg)?;
-    println!("Provider updated to: {}", cfg.provider.as_str());
+    println!("Provider updated to: {}", cfg.provider);
     Ok(())
 }
 
@@ -108,6 +108,14 @@ fn cmd_set_key(args: &[String]) -> Result<(), String> {
     cfg.api_key = value.to_string();
     save(&cfg)?;
     println!("API key updated successfully.");
+    Ok(())
+}
+
+fn cmd_clear_key() -> Result<(), String> {
+    let mut cfg = config::Config::load();
+    cfg.api_key.clear();
+    save(&cfg)?;
+    println!("API key cleared.");
     Ok(())
 }
 
@@ -130,7 +138,7 @@ fn cmd_set_thinking(args: &[String]) -> Result<(), String> {
         .parse()
         .map_err(|error| format!("Error: {}.", error))?;
     let mut cfg = config::Config::load();
-    require_deepseek(&cfg)?;
+    require_thinking_support(&cfg)?;
     cfg.thinking = thinking;
     save(&cfg)?;
     println!("Thinking mode set to: {}", cfg.thinking.as_str());
@@ -147,18 +155,22 @@ fn cmd_set_effort(args: &[String]) -> Result<(), String> {
         .parse()
         .map_err(|error| format!("Error: {}.", error))?;
     let mut cfg = config::Config::load();
-    require_deepseek(&cfg)?;
+    require_thinking_support(&cfg)?;
     cfg.reasoning_effort = effort;
     save(&cfg)?;
     println!("Reasoning effort set to: {}", cfg.reasoning_effort.as_str());
     Ok(())
 }
 
-fn require_deepseek(cfg: &config::Config) -> Result<(), String> {
-    if cfg.provider == Provider::DeepSeek {
+fn require_thinking_support(cfg: &config::Config) -> Result<(), String> {
+    let provider = models::resolve_provider(&cfg.provider)?;
+    if provider.supports_thinking() {
         Ok(())
     } else {
-        Err("Error: thinking settings are only supported by the DeepSeek provider.".to_string())
+        Err(format!(
+            "Error: thinking settings are not supported by provider '{}'.",
+            provider.id()
+        ))
     }
 }
 
@@ -181,14 +193,14 @@ fn save(cfg: &config::Config) -> Result<(), String> {
 }
 
 fn print_model_help() {
+    let providers = models::provider_ids().join("|");
     println!("woman model management commands:");
     println!("  woman model list                  List available models");
     println!("  woman model show                  Show current configuration");
-    println!(
-        "  woman model set-provider <name>   Set provider: openai|deepseek|ollama|opencode-go"
-    );
+    println!("  woman model set-provider <name>   Set provider: {providers}");
     println!("  woman model set-model <name>      Set the active model name");
     println!("  woman model set-key <key>         Set the API key");
+    println!("  woman model clear-key             Remove the stored API key");
     println!("  woman model set-url <url>         Set the API base URL");
     println!("  woman model set-thinking <mode>   Set DeepSeek thinking: enabled|disabled");
     println!("  woman model set-effort <level>    Set DeepSeek reasoning effort: low|high|max");

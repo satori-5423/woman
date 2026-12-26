@@ -92,7 +92,7 @@ fn run(args: &[String]) -> Result<i32, String> {
     }
 
     let cfg = config::Config::load();
-    let mut runtime: Option<(String, String)> = None;
+    let mut runtime: Option<(&'static dyn models::ModelProvider, String, String)> = None;
     let mut translated_paths = Vec::new();
     for path_str in &original_paths {
         let original_path = Path::new(path_str);
@@ -107,11 +107,12 @@ fn run(args: &[String]) -> Result<i32, String> {
                 );
             }
             if runtime.is_none() {
-                let api_url = models::resolve_api_url(cfg.provider, &cfg.api_url);
-                let api_key = models::resolve_api_key(cfg.provider, &cfg.api_key)?;
-                runtime = Some((api_url, api_key));
+                let provider = models::resolve_provider(&cfg.provider)?;
+                let api_url = models::resolve_api_url(provider, &cfg.api_url);
+                let api_key = models::resolve_api_key(provider, &cfg.api_key)?;
+                runtime = Some((provider, api_url, api_key));
             }
-            let (api_url, api_key) = runtime
+            let (provider, api_url, api_key) = runtime
                 .as_ref()
                 .ok_or_else(|| "Error: provider configuration was not resolved".to_string())?;
 
@@ -124,9 +125,15 @@ fn run(args: &[String]) -> Result<i32, String> {
 
             let raw_content = manpage::read(original_path)
                 .map_err(|error| format!("Error reading source file: {}", error))?;
-            let translated_content =
-                translator::translate_man_page(&raw_content, &locale, &cfg, api_url, api_key)
-                    .map_err(|error| format!("Error: {}", error))?;
+            let translated_content = translator::translate_man_page(
+                &raw_content,
+                &locale,
+                &cfg,
+                *provider,
+                api_url,
+                api_key,
+            )
+            .map_err(|error| format!("Error: {}", error))?;
             cache::write(&cached_path, &translated_content)
                 .map_err(|error| format!("Error writing cached translation: {}", error))?;
         }

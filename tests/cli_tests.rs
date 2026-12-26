@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use woman::config::{Config, Provider, ReasoningEffort, ThinkingMode};
+use woman::config::{Config, ReasoningEffort, ThinkingMode};
 
 fn run(data_home: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_woman"))
@@ -48,7 +48,7 @@ fn model_commands_persist_settings() {
 
     let config_path = root.join("woman/config.json");
     let saved: Config = serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
-    assert_eq!(saved.provider, Provider::DeepSeek);
+    assert_eq!(saved.provider, "deepseek");
     assert_eq!(saved.active_model, "test-model");
     assert_eq!(saved.api_url, "https://example.invalid/v1");
     assert_eq!(saved.thinking, ThinkingMode::Enabled);
@@ -81,15 +81,54 @@ fn show_uses_provider_default_urls() {
 }
 
 #[test]
-fn thinking_settings_require_deepseek() {
+fn changing_provider_clears_connection_settings() {
+    let root = temp_dir("switch");
+    let _ = fs::remove_dir_all(&root);
+
+    for args in [
+        &["model", "set-model", "old-model"][..],
+        &["model", "set-key", "old-key"],
+        &["model", "set-url", "https://example.invalid/v1"],
+    ] {
+        assert!(run(&root, args).status.success());
+    }
+
+    let output = run(&root, &["model", "set-provider", "ollama"]);
+    assert!(output.status.success());
+
+    let show = run(&root, &["model", "show"]);
+    let stdout = String::from_utf8_lossy(&show.stdout);
+    assert!(stdout.contains("Active Model: <not set>"));
+    assert!(stdout.contains("API Key:      <not set>"));
+    assert!(stdout.contains("API URL:      http://127.0.0.1:11434/v1"));
+    assert!(!stdout.contains("(custom override)"));
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn clear_key_removes_stored_key() {
+    let root = temp_dir("clear-key");
+    let _ = fs::remove_dir_all(&root);
+
+    assert!(run(&root, &["model", "set-key", "secret"]).status.success());
+    assert!(run(&root, &["model", "clear-key"]).status.success());
+
+    let saved: Config =
+        serde_json::from_str(&fs::read_to_string(root.join("woman/config.json")).unwrap()).unwrap();
+    assert!(saved.api_key.is_empty());
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn thinking_settings_require_supporting_provider() {
     let root = temp_dir("thinking-provider");
     let _ = fs::remove_dir_all(&root);
 
     let output = run(&root, &["model", "set-thinking", "enabled"]);
     assert!(!output.status.success());
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("only supported by the DeepSeek provider")
-    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not supported by provider 'openai'"));
 }
 
 #[test]

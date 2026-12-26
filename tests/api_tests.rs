@@ -3,8 +3,8 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
 
-use woman::config::{Config, Provider, ReasoningEffort, ThinkingMode};
-use woman::translator;
+use woman::config::{Config, ReasoningEffort, ThinkingMode};
+use woman::{models, translator};
 
 fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
@@ -41,7 +41,7 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
 }
 
 fn mock_translation(
-    provider: Provider,
+    provider: &'static str,
     api_key: &str,
     configure: impl FnOnce(&mut Config) + Send + 'static,
     check_request: impl FnOnce(&str, &serde_json::Value) + Send + 'static,
@@ -73,17 +73,19 @@ fn mock_translation(
 
     let api_url = format!("http://{}/v1/", address);
     let mut config = Config {
-        provider,
+        provider: provider.to_string(),
         active_model: "test-model".to_string(),
         api_key: api_key.to_string(),
         api_url: api_url.clone(),
         ..Config::default()
     };
     configure(&mut config);
+    let provider_impl = models::resolve_provider(provider).unwrap();
     let translated = translator::translate_man_page(
         ".TH TEST 1\n.SH NAME\ntest\n",
         "zh_CN.UTF-8",
         &config,
+        provider_impl,
         &api_url,
         api_key,
     )
@@ -96,7 +98,7 @@ fn mock_translation(
 #[test]
 fn translates_through_openai_compatible_endpoint() {
     let translated = mock_translation(
-        Provider::OpenAi,
+        "openai",
         "test-key",
         |_| {},
         |headers, body| {
@@ -126,7 +128,7 @@ fn translates_through_openai_compatible_endpoint() {
 #[test]
 fn adds_deepseek_options_only_for_deepseek_provider() {
     mock_translation(
-        Provider::DeepSeek,
+        "deepseek",
         "test-key",
         |config| {
             config.thinking = ThinkingMode::Enabled;
@@ -142,7 +144,7 @@ fn adds_deepseek_options_only_for_deepseek_provider() {
 #[test]
 fn omits_authorization_for_keyless_ollama() {
     mock_translation(
-        Provider::Ollama,
+        "ollama",
         "",
         |_| {},
         |headers, _| {
@@ -154,7 +156,7 @@ fn omits_authorization_for_keyless_ollama() {
 #[test]
 fn sends_opencode_session_header() {
     mock_translation(
-        Provider::OpenCodeGo,
+        "opencode-go",
         "go-key",
         |_| {},
         |headers, _| {
