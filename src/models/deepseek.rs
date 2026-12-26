@@ -3,6 +3,8 @@ use reqwest::blocking::Client;
 use super::ModelInfo;
 use super::ModelProvider;
 
+pub const DEFAULT_API_URL: &str = "https://api.deepseek.com/v1";
+
 pub struct DeepSeekProvider;
 
 impl ModelProvider for DeepSeekProvider {
@@ -11,7 +13,7 @@ impl ModelProvider for DeepSeekProvider {
     }
 
     fn default_api_url(&self) -> &str {
-        "https://api.deepseek.com/v1"
+        DEFAULT_API_URL
     }
 
     fn fetch_models(&self, api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>, String> {

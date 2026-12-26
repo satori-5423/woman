@@ -49,5 +49,5 @@ pub fn resolve_api_url(configured_url: &str, model: &str) -> String {
     let provider_name = infer_provider_from_model(model);
     get_provider(provider_name)
         .map(|p| p.default_api_url().to_string())
-        .unwrap_or_else(|| "https://api.deepseek.com/v1".to_string())
+        .unwrap_or_else(|| deepseek::DEFAULT_API_URL.to_string())
 }

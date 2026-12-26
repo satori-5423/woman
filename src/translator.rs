@@ -1,7 +1,7 @@
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::config::Config;
+use crate::config::{Config, ReasoningEffort, ThinkingMode};
 use crate::prompts;
 
 #[derive(Serialize, Deserialize)]
@@ -21,13 +21,13 @@ struct ChatRequest {
     thinking: Option<Thinking>,
     /// Used only when thinking is enabled.
     #[serde(skip_serializing_if = "Option::is_none")]
-    reasoning_effort: Option<String>,
+    reasoning_effort: Option<ReasoningEffort>,
 }
 
 #[derive(Serialize)]
 struct Thinking {
     #[serde(rename = "type")]
-    kind: String,
+    kind: ThinkingMode,
 }
 
 #[derive(Deserialize)]
@@ -139,7 +139,7 @@ pub fn translate_man_page(
 
     let system_prompt = prompts::build_system_prompt(locale);
 
-    let thinking_enabled = config.thinking.eq_ignore_ascii_case("enabled");
+    let thinking_enabled = config.thinking == ThinkingMode::Enabled;
     let request_body = ChatRequest {
         model: config.active_model.clone(),
         messages: vec![
@@ -158,13 +158,9 @@ pub fn translate_man_page(
         temperature: 0.0,
         stream: true,
         thinking: Some(Thinking {
-            kind: if thinking_enabled {
-                "enabled".to_string()
-            } else {
-                "disabled".to_string()
-            },
+            kind: config.thinking,
         }),
-        reasoning_effort: thinking_enabled.then(|| config.reasoning_effort.clone()),
+        reasoning_effort: thinking_enabled.then_some(config.reasoning_effort),
     };
 
     let url = format!("{}/chat/completions", api_url.trim_end_matches('/'));
@@ -335,12 +331,12 @@ mod tests {
     #[test]
     fn test_chat_request_thinking_disabled_serialization() {
         let req = ChatRequest {
-            model: "deepseek-v4-flash".to_string(),
+            model: "test-model".to_string(),
             messages: vec![],
             temperature: 0.0,
             stream: true,
             thinking: Some(Thinking {
-                kind: "disabled".to_string(),
+                kind: ThinkingMode::Disabled,
             }),
             reasoning_effort: None,
         };
@@ -356,14 +352,14 @@ mod tests {
     #[test]
     fn test_chat_request_thinking_enabled_serialization() {
         let req = ChatRequest {
-            model: "deepseek-v4-flash".to_string(),
+            model: "test-model".to_string(),
             messages: vec![],
             temperature: 0.0,
             stream: true,
             thinking: Some(Thinking {
-                kind: "enabled".to_string(),
+                kind: ThinkingMode::Enabled,
             }),
-            reasoning_effort: Some("low".to_string()),
+            reasoning_effort: Some(ReasoningEffort::Low),
         };
         let json = serde_json::to_string(&req).unwrap();
         assert!(

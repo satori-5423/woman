@@ -1,6 +1,6 @@
 use std::process;
 
-use woman::config;
+use woman::config::{self, ReasoningEffort, ThinkingMode};
 use woman::models;
 
 pub fn handle(args: &[String]) {
@@ -80,16 +80,9 @@ fn cmd_show_config() {
 
     let masked_key = mask_api_key(&cfg.api_key);
     println!("API Key:      {}", masked_key);
-    println!(
-        "Thinking:     {}",
-        if cfg.thinking.eq_ignore_ascii_case("enabled") {
-            "enabled"
-        } else {
-            "disabled"
-        }
-    );
-    if cfg.thinking.eq_ignore_ascii_case("enabled") {
-        println!("Effort:       {}", cfg.reasoning_effort);
+    println!("Thinking:     {}", cfg.thinking.as_str());
+    if cfg.thinking == ThinkingMode::Enabled {
+        println!("Effort:       {}", cfg.reasoning_effort.as_str());
     }
 }
 
@@ -144,18 +137,17 @@ fn cmd_set_thinking(args: &[String]) {
         eprintln!("Usage: woman model set-thinking <enabled|disabled>");
         process::exit(1);
     }
-    let value = args[3].to_ascii_lowercase();
-    if value != "enabled" && value != "disabled" {
-        eprintln!("Error: thinking mode must be 'enabled' or 'disabled'.");
+    let value: ThinkingMode = args[3].parse().unwrap_or_else(|error| {
+        eprintln!("Error: {}.", error);
         process::exit(1);
-    }
+    });
     let mut cfg = config::Config::load();
     cfg.thinking = value;
     cfg.save().unwrap_or_else(|e| {
         eprintln!("Error saving config: {}", e);
         process::exit(1);
     });
-    println!("Thinking mode set to: {}", cfg.thinking);
+    println!("Thinking mode set to: {}", cfg.thinking.as_str());
 }
 
 fn cmd_set_effort(args: &[String]) {
@@ -164,18 +156,17 @@ fn cmd_set_effort(args: &[String]) {
         eprintln!("Usage: woman model set-effort <low|high|max>");
         process::exit(1);
     }
-    let value = args[3].to_ascii_lowercase();
-    if !["low", "high", "max"].contains(&value.as_str()) {
-        eprintln!("Error: effort must be one of: low, high, max.");
+    let value: ReasoningEffort = args[3].parse().unwrap_or_else(|error| {
+        eprintln!("Error: {}.", error);
         process::exit(1);
-    }
+    });
     let mut cfg = config::Config::load();
     cfg.reasoning_effort = value;
     cfg.save().unwrap_or_else(|e| {
         eprintln!("Error saving config: {}", e);
         process::exit(1);
     });
-    println!("Reasoning effort set to: {}", cfg.reasoning_effort);
+    println!("Reasoning effort set to: {}", cfg.reasoning_effort.as_str());
 }
 
 fn print_model_help() {
@@ -185,7 +176,9 @@ fn print_model_help() {
     println!("  woman model set-model <name>      Set the active model name");
     println!("  woman model set-key <key>         Set the API key for the active model");
     println!("  woman model set-url <url>         Set the custom API base URL");
-    println!("  woman model set-thinking <on|off> Enable or disable thinking mode (default: off)");
+    println!(
+        "  woman model set-thinking <enabled|disabled> Enable or disable thinking mode (default: disabled)"
+    );
     println!(
         "  woman model set-effort <e>        Set reasoning effort: low|high|max (thinking mode only)"
     );
