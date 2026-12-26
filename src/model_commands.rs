@@ -1,6 +1,6 @@
 use std::io::Read;
-use woman::cache;
 
+use woman::cache::models::write_model_list;
 use woman::config::{self, DEFAULT_OLLAMA_CONTEXT, ReasoningEffort, ThinkingMode};
 use woman::models::{self, Transport};
 use woman::system::secrets;
@@ -90,7 +90,7 @@ fn cmd_list_models() -> Result<(), String> {
         .map_err(|e| format!("Error fetching models: {}", e))?;
 
     let model_ids: Vec<&str> = model_list.iter().map(|model| model.id.as_str()).collect();
-    if let Err(error) = cache::write_model_list(&model_ids) {
+    if let Err(error) = write_model_list(&model_ids) {
         eprintln!("[woman] warning: could not cache model list: {}", error);
     }
 

@@ -3,7 +3,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::ExitCode;
 
-use woman::cache;
+use woman::cache::translations::{path_for, write};
 use woman::config;
 use woman::formatting;
 use woman::man::{args as man_args, page as manpage};
@@ -103,7 +103,7 @@ fn run(args: &[String]) -> Result<i32, String> {
     for path_str in &original_paths {
         let original_path = Path::new(path_str);
         let cached_path =
-            cache::path_for(original_path, &locale).map_err(|error| format!("Error: {}", error))?;
+            path_for(original_path, &locale).map_err(|error| format!("Error: {}", error))?;
 
         if parsed_args.retranslate || !cached_path.exists() {
             if cfg.active_model.is_empty() {
@@ -148,7 +148,7 @@ fn run(args: &[String]) -> Result<i32, String> {
                     .map(|content| formatting::finalize_roff(&content)),
             }
             .map_err(|error| format!("Error: {}", error))?;
-            cache::write(&cached_path, &translated_content)
+            write(&cached_path, &translated_content)
                 .map_err(|error| format!("Error writing cached translation: {}", error))?;
         }
 

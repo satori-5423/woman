@@ -8,16 +8,6 @@ pub fn path_for(original_path: &Path, locale: &str) -> Result<PathBuf, String> {
     Ok(cache_path(&translations_dir, original_path))
 }
 
-/// Write the model IDs fetched by `woman model list` for shell completion.
-pub fn write_model_list(model_ids: &[&str]) -> Result<(), String> {
-    let path = paths::cache_dir()?.join("models.txt");
-    let mut content = model_ids.join("\n");
-    if !content.is_empty() {
-        content.push('\n');
-    }
-    write(&path, &content)
-}
-
 fn cache_path(translations_dir: &Path, original_path: &Path) -> PathBuf {
     let mut components = original_path.components();
     if original_path.is_absolute() {
