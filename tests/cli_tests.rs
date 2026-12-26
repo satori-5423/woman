@@ -4,10 +4,11 @@ use std::process::{Command, Output};
 
 use woman::config::{Config, ReasoningEffort, ThinkingMode};
 
-fn run(data_home: &Path, args: &[&str]) -> Output {
+fn run(root: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_woman"))
         .args(args)
-        .env("XDG_DATA_HOME", data_home)
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_CONFIG_HOME", root.join("config"))
         .output()
         .unwrap()
 }
@@ -46,7 +47,7 @@ fn model_commands_persist_settings() {
     assert!(stdout.contains("Thinking:     enabled"));
     assert!(stdout.contains("Effort:       high"));
 
-    let config_path = root.join("woman/config.json");
+    let config_path = root.join("config/woman/config.json");
     let saved: Config = serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
     assert_eq!(saved.provider, "deepseek");
     assert_eq!(saved.active_model, "test-model");
@@ -118,7 +119,8 @@ fn clear_key_removes_stored_key() {
     assert!(run(&root, &["model", "clear-key"]).status.success());
 
     let saved: Config =
-        serde_json::from_str(&fs::read_to_string(root.join("woman/config.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(root.join("config/woman/config.json")).unwrap())
+            .unwrap();
     assert!(saved.api_key.is_empty());
 
     fs::remove_dir_all(&root).unwrap();
@@ -144,4 +146,30 @@ fn model_commands_require_values() {
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("Error: Please specify the model name")
     );
+}
+
+#[test]
+fn creates_config_and_ignores_legacy_location() {
+    let root = temp_dir("create-config");
+    let _ = fs::remove_dir_all(&root);
+
+    let legacy_path = root.join("data/woman/config.json");
+    fs::create_dir_all(legacy_path.parent().unwrap()).unwrap();
+    let legacy = Config {
+        active_model: "legacy-model".to_string(),
+        ..Config::default()
+    };
+    fs::write(&legacy_path, serde_json::to_string(&legacy).unwrap()).unwrap();
+
+    let show = run(&root, &["model", "show"]);
+    assert!(show.status.success());
+    let stdout = String::from_utf8_lossy(&show.stdout);
+    assert!(stdout.contains("Provider:     openai"));
+    assert!(stdout.contains("Active Model: <not set>"));
+
+    let config_path = root.join("config/woman/config.json");
+    let created: Config = serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
+    assert_eq!(created, Config::default());
+
+    fs::remove_dir_all(&root).unwrap();
 }

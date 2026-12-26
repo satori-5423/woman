@@ -58,7 +58,7 @@ woman --retranslate -w ls
 
 ## Configuration
 
-woman reads its configuration from `~/.local/share/woman/config.json`.
+woman reads its configuration from `~/.config/woman/config.json` and creates a default file when it does not exist.
 
 ### Set Provider, Model, and API Key
 

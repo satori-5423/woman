@@ -4,6 +4,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use crate::paths;
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ThinkingMode {
@@ -108,7 +110,7 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Load the config file, returning defaults if it is missing or unreadable.
+    /// Load the config file, creating a default one if it does not exist.
     pub fn load() -> Self {
         let default_config = Config::default();
 
@@ -116,6 +118,13 @@ impl Config {
             return default_config;
         };
         if !path.exists() {
+            if let Err(error) = default_config.save_to(&path) {
+                eprintln!(
+                    "[woman] Warning: could not create config {}: {}",
+                    path.display(),
+                    error
+                );
+            }
             return default_config;
         }
 
@@ -221,23 +230,8 @@ fn temporary_path(path: &Path) -> PathBuf {
     ))
 }
 
-/// Return `$XDG_DATA_HOME/woman`, or `~/.local/share/woman` when unset.
-pub fn get_woman_dir() -> Result<PathBuf, String> {
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
-        && !xdg.is_empty()
-    {
-        return Ok(PathBuf::from(xdg).join("woman"));
-    }
-    let home =
-        std::env::var("HOME").map_err(|_| "HOME environment variable is not set".to_string())?;
-    Ok(PathBuf::from(home)
-        .join(".local")
-        .join("share")
-        .join("woman"))
-}
-
 fn get_config_path() -> Result<PathBuf, String> {
-    Ok(get_woman_dir()?.join("config.json"))
+    paths::config_file()
 }
 
 #[cfg(test)]

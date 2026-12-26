@@ -60,7 +60,7 @@ end
 
 function __woman_cached_models
     set -l cache_home
-    if set -q XDG_CACHE_HOME; and test -n "$XDG_CACHE_HOME"
+    if set -q XDG_CACHE_HOME; and string match -q '/*' -- "$XDG_CACHE_HOME"
         set cache_home $XDG_CACHE_HOME
     else if set -q HOME; and test -n "$HOME"
         set cache_home $HOME/.cache

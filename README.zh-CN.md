@@ -58,7 +58,7 @@ woman --retranslate -w ls
 
 ## 配置
 
-woman 的配置文件位于 `~/.local/share/woman/config.json`。
+woman 的配置文件位于 `~/.config/woman/config.json`，不存在时会自动创建默认配置。
 
 ### 设置提供商、模型和 API 密钥
 

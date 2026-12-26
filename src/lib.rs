@@ -7,5 +7,6 @@ pub mod locale;
 pub mod man_args;
 pub mod manpage;
 pub mod models;
+pub mod paths;
 pub mod prompts;
 pub mod translator;
