@@ -5,11 +5,11 @@ use std::path::Path;
 use woman::cache;
 use woman::config;
 use woman::locale;
+use woman::man_args;
 use woman::manpage;
 use woman::models;
 use woman::translator;
 
-mod man_args;
 mod model_commands;
 
 fn main() {
@@ -21,6 +21,7 @@ fn main() {
     }
 
     let locale = locale::get_target_locale();
+    let parsed_args = man_args::parse(&args[1..]);
 
     if args.len() == 1 {
         let err = std::process::Command::new("man").exec();
@@ -28,7 +29,7 @@ fn main() {
         std::process::exit(1);
     }
 
-    if locale::is_english_locale(&locale) || locale::should_bypass_translation(&args[1..]) {
+    if locale::is_english_locale(&locale) || parsed_args.bypass {
         let err = std::process::Command::new("man").args(&args[1..]).exec();
         eprintln!("Failed to execute man: {}", err);
         std::process::exit(1);
@@ -141,7 +142,7 @@ fn main() {
         }
     }
 
-    if man_args::requests_path_output(&args[1..]) {
+    if parsed_args.path_only {
         for p in translated_paths {
             println!("{}", p.to_string_lossy());
         }
@@ -150,7 +151,7 @@ fn main() {
 
     // Replace the original page operands with translated file paths while
     // preserving man options.
-    let mut final_args = man_args::build_man_args(&args[1..]);
+    let mut final_args = parsed_args.forwarded;
 
     for p in translated_paths {
         final_args.push(p.to_string_lossy().into_owned());
