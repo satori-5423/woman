@@ -10,7 +10,7 @@
 - **Automatic translation**: Translates page content while leaving commands, flags, syntax, and examples intact.
 - **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, OpenCode Go, and OpenCode configurations with sensible defaults.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
-- **CJK formatting**: Inserts `.na` after paragraph macros and wraps long lines at CJK punctuation to avoid unwanted spacing in groff output.
+- **CJK formatting**: Avoids excessive spacing in justified CJK text and wraps long lines at CJK punctuation.
 - **Fish completions**: Includes a command-line completion file for the Fish shell.
 
 ## Installation
