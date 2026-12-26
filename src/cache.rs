@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::config;
@@ -38,18 +39,47 @@ pub fn read(path: &Path) -> Result<String, String> {
 
 /// Write a cached translation as plain text, creating parent directories.
 pub fn write(path: &Path, content: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| {
-            format!(
-                "Failed to create cache parent directory {}: {}",
-                parent.display(),
-                e
-            )
-        })?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("Cache path has no parent: {}", path.display()))?;
+    std::fs::create_dir_all(parent).map_err(|e| {
+        format!(
+            "Failed to create cache parent directory {}: {}",
+            parent.display(),
+            e
+        )
+    })?;
+
+    let temp_path = temporary_path(path);
+    std::fs::write(&temp_path, content).map_err(|e| {
+        format!(
+            "Failed to write temporary cache file {}: {}",
+            temp_path.display(),
+            e
+        )
+    })?;
+
+    if let Err(error) = std::fs::rename(&temp_path, path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!(
+            "Failed to move cache file into place at {}: {}",
+            path.display(),
+            error
+        ));
     }
 
-    std::fs::write(path, content)
-        .map_err(|e| format!("Failed to write cache file {}: {}", path.display(), e))
+    Ok(())
+}
+
+fn temporary_path(path: &Path) -> PathBuf {
+    let file_name = path
+        .file_name()
+        .map(OsString::from)
+        .unwrap_or_else(|| OsString::from("translation"));
+    let mut temp_name = OsString::from(".");
+    temp_name.push(file_name);
+    temp_name.push(format!(".{}.tmp", std::process::id()));
+    path.with_file_name(temp_name)
 }
 
 #[cfg(test)]
@@ -57,7 +87,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_cache_path_preserves_absolute_directory_and_drops_gzip_suffix() {
+    fn cache_path_preserves_absolute_directory_and_drops_gzip_suffix() {
         let path = cache_path(
             Path::new("/cache/zh_CN"),
             Path::new("/usr/share/man/man1/ls.1.gz"),
@@ -66,8 +96,25 @@ mod tests {
     }
 
     #[test]
-    fn test_cache_path_keeps_plain_page_name() {
+    fn cache_path_keeps_plain_page_name() {
         let path = cache_path(Path::new("/cache/zh_CN"), Path::new("relative/path/tool.1"));
         assert_eq!(path, Path::new("/cache/zh_CN/relative/path/tool.1"));
+    }
+
+    #[test]
+    fn writes_and_reads_cache_without_leaving_temporary_file() {
+        let root = std::env::temp_dir().join(format!(
+            "woman-cache-test-{}-{}",
+            std::process::id(),
+            "write"
+        ));
+        let path = root.join("nested/translation.1");
+        let _ = std::fs::remove_dir_all(&root);
+
+        write(&path, "content\n").unwrap();
+        assert_eq!(read(&path).unwrap(), "content\n");
+        assert!(!temporary_path(&path).exists());
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -135,13 +135,6 @@ fn main() {
         translated_paths.push(cached_path);
     }
 
-    // Refresh cached translations before passing them to groff.
-    for p in &translated_paths {
-        if let Err(e) = translator::refresh_cached_translation(p) {
-            eprintln!("Warning: failed to fix up {}: {}", p.display(), e);
-        }
-    }
-
     if parsed_args.path_only {
         for p in translated_paths {
             println!("{}", p.to_string_lossy());

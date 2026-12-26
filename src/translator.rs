@@ -40,17 +40,6 @@ struct ChatResponse {
     choices: Vec<ChatChoice>,
 }
 
-/// Read a cached translation, apply the current roff normalization, and write
-/// it back if the content changed.
-pub fn refresh_cached_translation(path: &std::path::Path) -> Result<(), String> {
-    let content = crate::cache::read(path)?;
-    let fixed = crate::formatting::finalize_roff(&content);
-    if fixed != content {
-        crate::cache::write(path, &fixed)?;
-    }
-    Ok(())
-}
-
 /// Returns true when `WOMAN_DEBUG=1` is set, enabling timing diagnostics on stderr.
 fn debug_enabled() -> bool {
     std::env::var("WOMAN_DEBUG")
