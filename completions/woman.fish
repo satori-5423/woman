@@ -97,6 +97,7 @@ complete -xc woman -n 'not __woman_in_model_mode; and not __fish_complete_man' -
 complete -xc woman -n 'not __woman_in_model_mode; and not __fish_complete_man' -a 9  -d 'Kernel section'
 
 complete -c woman -n 'not __woman_in_model_mode' -s w -l path -l where -d 'Print translated page path instead of displaying'
+complete -c woman -n 'not __woman_in_model_mode' -l retranslate -d 'Retranslate and overwrite cached pages'
 
 complete -c woman -n 'not __woman_in_model_mode' -a model  -d 'Manage API model configuration'
 complete -c woman -n 'not __woman_in_model_mode' -l model -d 'Manage API model configuration'

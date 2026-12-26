@@ -40,6 +40,7 @@ fn main() -> ExitCode {
 fn run(args: &[String]) -> Result<i32, String> {
     let locale = locale::get_target_locale();
     let parsed_args = man_args::parse(&args[1..]);
+    let lookup_args = man_args::lookup_args(&args[1..]);
 
     if args.len() == 1 {
         let err = std::process::Command::new("man").exec();
@@ -47,13 +48,13 @@ fn run(args: &[String]) -> Result<i32, String> {
     }
 
     if locale::is_english_locale(&locale) || parsed_args.bypass {
-        let err = std::process::Command::new("man").args(&args[1..]).exec();
+        let err = std::process::Command::new("man").args(&lookup_args).exec();
         return Err(format!("Failed to execute man: {}", err));
     }
 
     let output = {
         let mut cmd = std::process::Command::new("man");
-        cmd.arg("-w").args(&args[1..]);
+        cmd.arg("-w").args(&lookup_args);
 
         // Prepend fish's man directory when present. A trailing colon in
         // MANPATH appends the system default search path at that point.
@@ -100,7 +101,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         let cached_path =
             cache::path_for(original_path, &locale).map_err(|error| format!("Error: {}", error))?;
 
-        if !cached_path.exists() {
+        if parsed_args.retranslate || !cached_path.exists() {
             if cfg.active_model.is_empty() {
                 return Err(
                     "Error: Active model is not configured.\nPlease set it using: woman model set-model <model_name>"

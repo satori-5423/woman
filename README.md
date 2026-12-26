@@ -47,6 +47,15 @@ Make sure `~/.local/bin` is in your `PATH`.
 cp completions/woman.fish ~/.config/fish/completions/
 ```
 
+## Retranslating Pages
+
+Cached translations are reused by default. Use `--retranslate` to ignore the cache, translate again, and overwrite the cached page:
+
+```bash
+woman --retranslate ls
+woman --retranslate -w ls
+```
+
 ## Configuration
 
 woman reads its configuration from `~/.local/share/woman/config.json`.

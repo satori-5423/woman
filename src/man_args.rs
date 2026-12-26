@@ -40,6 +40,26 @@ pub struct ParsedArgs {
     pub forwarded: Vec<String>,
     pub bypass: bool,
     pub path_only: bool,
+    pub retranslate: bool,
+}
+
+pub fn lookup_args(args: &[String]) -> Vec<String> {
+    let mut result = Vec::with_capacity(args.len());
+    let mut end_of_options = false;
+
+    for arg in args {
+        if !end_of_options && arg == "--" {
+            end_of_options = true;
+            result.push(arg.clone());
+            continue;
+        }
+        if !end_of_options && arg == "--retranslate" {
+            continue;
+        }
+        result.push(arg.clone());
+    }
+
+    result
 }
 
 pub fn parse(args: &[String]) -> ParsedArgs {
@@ -51,6 +71,12 @@ pub fn parse(args: &[String]) -> ParsedArgs {
         let arg = &args[i];
 
         if end_of_options {
+            i += 1;
+            continue;
+        }
+
+        if arg == "--retranslate" {
+            parsed.retranslate = true;
             i += 1;
             continue;
         }

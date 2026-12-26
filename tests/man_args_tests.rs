@@ -88,6 +88,28 @@ fn detects_and_strips_path_options() {
 }
 
 #[test]
+fn parses_retranslate_option() {
+    let parsed = parse(&["--retranslate", "-w", "ls"]);
+    assert!(parsed.retranslate);
+    assert!(parsed.path_only);
+    assert!(parsed.forwarded.is_empty());
+
+    let parsed = parse(&["--", "--retranslate"]);
+    assert!(!parsed.retranslate);
+    assert_eq!(parsed.forwarded, ["--"]);
+
+    let lookup = man_args::lookup_args(&[
+        "--retranslate".to_string(),
+        "-w".to_string(),
+        "ls".to_string(),
+    ]);
+    assert_eq!(lookup, ["-w", "ls"]);
+
+    let lookup = man_args::lookup_args(&["--".to_string(), "--retranslate".to_string()]);
+    assert_eq!(lookup, ["--", "--retranslate"]);
+}
+
+#[test]
 fn preserves_long_value_options_and_end_of_options() {
     let parsed = parse(&["--pager", "less", "--manpath=/tmp/man", "--", "-ls"]);
     assert_eq!(

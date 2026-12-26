@@ -47,6 +47,15 @@ cp target/release/woman ~/.local/bin/woman
 cp completions/woman.fish ~/.config/fish/completions/
 ```
 
+## 重新翻译
+
+默认会复用已有的翻译缓存。使用 `--retranslate` 可以忽略缓存、重新翻译并覆盖缓存文件：
+
+```bash
+woman --retranslate ls
+woman --retranslate -w ls
+```
+
 ## 配置
 
 woman 的配置文件位于 `~/.local/share/woman/config.json`。
