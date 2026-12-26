@@ -57,7 +57,7 @@ woman 的配置文件位于 `~/.local/share/woman/config.json`。
 # 列出可用模型
 woman model list
 
-# 选择提供商：openai、deepseek、ollama 或 opencode-go
+# 选择提供商：openai、deepseek、ollama、opencode-go 或 opencode
 woman model set-provider deepseek
 
 # 设置当前模型
@@ -83,6 +83,9 @@ woman model set-url https://your-api.example/v1
 | DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | 需要 API 密钥 |
 | Ollama | `ollama` | `http://127.0.0.1:11434/v1` | 可选 |
 | OpenCode Go | `opencode-go` | `https://opencode.ai/inference/go/openai/v1` | API 密钥或 OpenCode CLI 登录 |
+| OpenCode | `opencode` | OpenCode CLI | OpenCode CLI 登录或免费模型 |
+
+`opencode` 提供商会调用 `opencode run`，并在每次翻译完成后删除临时 OpenCode 会话。
 
 ### DeepSeek 选项
 
@@ -111,7 +114,7 @@ Thinking:     disabled
 
 ### API 兼容性
 
-所有提供商都使用相对于基础 URL 的以下 OpenAI 格式接口：
+HTTP 提供商使用相对于基础 URL 的以下 OpenAI 格式接口：
 
 - `POST /chat/completions`：用于翻译
 - `GET /models`：用于 `woman model list`

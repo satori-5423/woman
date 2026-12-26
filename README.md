@@ -57,7 +57,7 @@ woman reads its configuration from `~/.local/share/woman/config.json`.
 # List available models
 woman model list
 
-# Select a provider: openai, deepseek, ollama, or opencode-go
+# Select a provider: openai, deepseek, ollama, opencode-go, or opencode
 woman model set-provider deepseek
 
 # Set the active model
@@ -83,6 +83,9 @@ Changing providers resets the active model, API key, API URL, and DeepSeek optio
 | DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | API key required |
 | Ollama | `ollama` | `http://127.0.0.1:11434/v1` | Optional |
 | OpenCode Go | `opencode-go` | `https://opencode.ai/inference/go/openai/v1` | API key or OpenCode CLI login |
+| OpenCode | `opencode` | OpenCode CLI | OpenCode CLI login or free models |
+
+The `opencode` provider calls `opencode run` and deletes the temporary OpenCode session after each translation.
 
 ### DeepSeek Options
 
@@ -111,7 +114,7 @@ Thinking:     disabled
 
 ### API Compatibility
 
-All providers use these OpenAI-format endpoints relative to the base URL:
+HTTP providers use these OpenAI-format endpoints relative to the base URL:
 
 - `POST /chat/completions` for translation
 - `GET /models` for `woman model list`
