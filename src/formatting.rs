@@ -45,11 +45,81 @@ fn contains_unbreakable_roff_escape(line: &str) -> bool {
     line.contains("\\X")
 }
 
+const PROTECTED_BLOCKS: &[(&str, &str)] = &[
+    (".TS", ".TE"),
+    (".nf", ".fi"),
+    (".EX", ".EE"),
+    (".EQ", ".EN"),
+];
+
 fn is_cjk_break_char(c: char) -> bool {
     matches!(
         c,
         '。' | '，' | '、' | '；' | '：' | '》' | '」' | '』' | '】' | '！' | '？' | '．' | '％'
     )
+}
+
+fn is_cjk_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x2E80..=0x2FFF
+            | 0x3000..=0x303F
+            | 0x3040..=0x30FF
+            | 0x3100..=0x312F
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xAC00..=0xD7AF
+            | 0xF900..=0xFAFF
+            | 0xFF00..=0xFFEF
+    )
+}
+
+fn block_end(trimmed: &str) -> Option<&'static str> {
+    PROTECTED_BLOCKS
+        .iter()
+        .find(|(open, _)| is_macro_with_boundary(trimmed, open))
+        .map(|(_, close)| *close)
+}
+
+fn protected_lines(lines: &[&str]) -> Vec<bool> {
+    let mut protected = vec![false; lines.len()];
+    let mut end_macro: Option<&'static str> = None;
+
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if let Some(close) = end_macro {
+            protected[index] = true;
+            if is_macro_with_boundary(trimmed, close) {
+                end_macro = None;
+            }
+        } else if let Some(close) = block_end(trimmed) {
+            protected[index] = true;
+            end_macro = Some(close);
+        }
+    }
+
+    protected
+}
+
+fn cjk_continuation(text: &str, next: &str) -> bool {
+    let Some(last) = text.chars().next_back() else {
+        return false;
+    };
+    let Some(first) = next.trim_start().chars().next() else {
+        return false;
+    };
+    is_cjk_break_char(last) || (is_cjk_char(last) && is_cjk_char(first))
+}
+
+fn push_line(result: &mut String, text: &str, no_space_after: bool) {
+    result.push_str(text);
+    if no_space_after && !text.ends_with("\\c") {
+        if !text.ends_with("\\:") {
+            result.push_str("\\:");
+        }
+        result.push_str("\\c");
+    }
+    result.push('\n');
 }
 
 pub fn insert_no_adjust(roff: &str) -> String {
@@ -110,72 +180,104 @@ pub fn insert_no_adjust(roff: &str) -> String {
     result
 }
 
-pub fn break_long_cjk_lines(roff: &str) -> String {
-    let mut result = String::with_capacity(roff.len() + roff.len() / 10);
+fn split_long_line(line: &str) -> Vec<(String, bool)> {
+    let mut segments = Vec::new();
+    let mut out_line = String::new();
+    let mut out_width = 0usize;
+    let mut last_break_byte = 0usize;
+    let mut last_break_is_cjk = false;
 
-    for line in roff.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || is_control_line(line) || contains_unbreakable_roff_escape(line) {
-            result.push_str(line);
-            result.push('\n');
-            continue;
+    for ch in line.chars() {
+        out_width += ch.width().unwrap_or(1);
+        out_line.push(ch);
+
+        if ch == ' ' || is_cjk_break_char(ch) {
+            last_break_byte = out_line.len();
+            last_break_is_cjk = is_cjk_break_char(ch);
         }
 
-        if display_width(line) <= MAX_LINE_WIDTH {
-            result.push_str(line);
-            result.push('\n');
-            continue;
-        }
-
-        let mut out_line = String::new();
-        let mut out_width = 0usize;
-        let mut last_break_byte = 0usize;
-
-        for ch in line.chars() {
-            out_width += ch.width().unwrap_or(1);
-            out_line.push(ch);
-
-            if ch == ' ' || is_cjk_break_char(ch) {
-                last_break_byte = out_line.len();
+        if out_width > MAX_LINE_WIDTH && last_break_byte > 0 {
+            let kept = out_line[..last_break_byte].trim_end().to_string();
+            let rest = out_line[last_break_byte..].to_string();
+            if !kept.is_empty() {
+                segments.push((kept, last_break_is_cjk));
             }
+            out_line = rest;
+            out_width = display_width(&out_line);
+            last_break_byte = 0;
+            last_break_is_cjk = false;
 
-            if out_width > MAX_LINE_WIDTH && last_break_byte > 0 {
-                let kept = out_line[..last_break_byte].trim_end().to_string();
-                let rest = out_line[last_break_byte..].to_string();
+            let mut byte_pos = 0usize;
+            for rc in out_line.chars() {
+                if rc == ' ' || is_cjk_break_char(rc) {
+                    last_break_byte = byte_pos + rc.len_utf8();
+                    last_break_is_cjk = is_cjk_break_char(rc);
+                }
+                byte_pos += rc.len_utf8();
+            }
+        } else if out_width > MAX_LINE_WIDTH {
+            let break_byte = out_line.len() - ch.len_utf8();
+            if break_byte > 0 {
+                let kept = out_line[..break_byte].trim_end().to_string();
+                let rest = out_line[break_byte..].to_string();
                 if !kept.is_empty() {
-                    result.push_str(&kept);
-                    result.push('\n');
+                    let no_space = kept.chars().next_back().is_some_and(is_cjk_char)
+                        && rest.trim_start().chars().next().is_some_and(is_cjk_char);
+                    segments.push((kept, no_space));
                 }
                 out_line = rest;
                 out_width = display_width(&out_line);
                 last_break_byte = 0;
-
-                let mut byte_pos = 0usize;
-                for rc in out_line.chars() {
-                    if rc == ' ' || is_cjk_break_char(rc) {
-                        last_break_byte = byte_pos + rc.len_utf8();
-                    }
-                    byte_pos += rc.len_utf8();
-                }
-            } else if out_width > MAX_LINE_WIDTH {
-                let break_byte = out_line.len() - ch.len_utf8();
-                if break_byte > 0 {
-                    let kept = out_line[..break_byte].trim_end().to_string();
-                    let rest = out_line[break_byte..].to_string();
-                    if !kept.is_empty() {
-                        result.push_str(&kept);
-                        result.push('\n');
-                    }
-                    out_line = rest;
-                    out_width = display_width(&out_line);
-                    last_break_byte = 0;
-                }
+                last_break_is_cjk = false;
             }
         }
+    }
 
-        if !out_line.is_empty() {
-            result.push_str(out_line.trim_end());
-            result.push('\n');
+    if !out_line.is_empty() {
+        segments.push((out_line.trim_end().to_string(), false));
+    }
+    segments
+}
+
+pub fn break_long_cjk_lines(roff: &str) -> String {
+    let lines: Vec<&str> = roff.lines().collect();
+    let protected = protected_lines(&lines);
+    let mut result = String::with_capacity(roff.len() + roff.len() / 10);
+
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        let plain = !trimmed.is_empty()
+            && !is_control_line(line)
+            && !contains_unbreakable_roff_escape(line)
+            && !protected[index];
+
+        if !plain {
+            push_line(&mut result, line, false);
+            continue;
+        }
+
+        let next_plain = lines.get(index + 1).is_some_and(|next| {
+            let next_trimmed = next.trim();
+            !protected[index + 1]
+                && !next_trimmed.is_empty()
+                && !is_control_line(next)
+                && !contains_unbreakable_roff_escape(next)
+        });
+
+        if display_width(line) <= MAX_LINE_WIDTH {
+            let no_space = next_plain && cjk_continuation(line, lines[index + 1]);
+            push_line(&mut result, line, no_space);
+            continue;
+        }
+
+        let mut segments = split_long_line(line);
+        if let (Some((last, no_space)), Some(next)) = (segments.last_mut(), lines.get(index + 1))
+            && next_plain
+        {
+            *no_space = cjk_continuation(last, next);
+        }
+        for (segment, no_space) in segments {
+            push_line(&mut result, &segment, no_space);
         }
     }
 
@@ -184,6 +286,7 @@ pub fn break_long_cjk_lines(roff: &str) -> String {
 
 pub fn normalize_text_spaces(roff: &str) -> String {
     let mut result = String::with_capacity(roff.len());
+    let mut protected_end: Option<&'static str> = None;
 
     for line in roff.split_inclusive('\n') {
         let (content, has_nl) = match line.strip_suffix('\n') {
@@ -192,7 +295,23 @@ pub fn normalize_text_spaces(roff: &str) -> String {
         };
         let trimmed = content.trim();
 
-        if trimmed.is_empty() || is_control_line(content) {
+        if let Some(close) = protected_end {
+            result.push_str(line);
+            if is_macro_with_boundary(trimmed, close) {
+                protected_end = None;
+            }
+            continue;
+        }
+        if let Some(close) = block_end(trimmed) {
+            protected_end = Some(close);
+            result.push_str(line);
+            continue;
+        }
+
+        if trimmed.is_empty()
+            || is_control_line(content)
+            || contains_unbreakable_roff_escape(content)
+        {
             result.push_str(line);
             continue;
         }

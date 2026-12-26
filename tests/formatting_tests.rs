@@ -153,6 +153,22 @@ mod break_long_cjk_lines {
     }
 
     #[test]
+    fn preserves_protected_blocks() {
+        let no_fill_wide = "very-long-code-line    with    spaces    that    keeps    alignment    because    it    is    in    no-fill    mode";
+        let input = format!(
+            ".TH TEST 1\n.TS\nallbox;\nl l.\nName\tValue\nalpha\tfirst\n.TE\n.nf\n{no_fill_wide}\n.fi\n"
+        );
+        assert_eq!(break_long_cjk_lines(&input), input);
+    }
+
+    #[test]
+    fn suppresses_visible_spaces_between_cjk_lines() {
+        let input = ".TH TEST 1\n.na\n.SH TEST\n这是一个句子，\n下一行继续。\n";
+        let expected = ".TH TEST 1\n.na\n.SH TEST\n这是一个句子，\\:\\c\n下一行继续。\n";
+        assert_eq!(break_long_cjk_lines(input), expected);
+    }
+
+    #[test]
     fn breaks_long_cjk_line() {
         let input = ".TH FD 1\n.SH DESCRIPTION\n.P\n这是一个非常长的中文句子，它包含了逗号和句号。用来测试断行功能是否正常工作。\n";
         let result = break_long_cjk_lines(input);
@@ -216,13 +232,19 @@ mod normalize_text_spaces {
             ),
             (
                 "'\" comment line\n.nf\ncode   with   spacing\n.fi\n",
-                "'\" comment line\n.nf\ncode with spacing\n.fi\n",
+                "'\" comment line\n.nf\ncode   with   spacing\n.fi\n",
             ),
         ];
 
         for (input, expected) in cases {
             assert_eq!(normalize_text_spaces(input), expected, "input: {input:?}");
         }
+    }
+
+    #[test]
+    fn preserves_tables_and_no_fill_blocks() {
+        let input = ".TH TEST 1\n.TS\nallbox;\nl l.\nName\tValue\nalpha\tfirst\n.TE\n.nf\nkey    value\n  indented    line\n.fi\n.EX\ncode    here\n.EE\n";
+        assert_eq!(normalize_text_spaces(input), input);
     }
 
     #[test]
