@@ -2,16 +2,16 @@
 
 <p align="center"><strong>English</strong> | <a href="README.zh-CN.md">中文</a></p>
 
-**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, sends the roff source to a compatible chat completions API, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
+**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, sends the roff source to an OpenAI-compatible chat completions API, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
 
 ## Features
 
 - **Locale-aware**: Detects the system locale and only translates in non-English environments.
-- **Automatic translation**: Translates page content through an LLM API while leaving commands, flags, syntax, and examples intact.
+- **Automatic translation**: Translates page content through an OpenAI-compatible API while leaving commands, flags, syntax, and examples intact.
+- **OpenAI-compatible API**: Uses the standard `/chat/completions` and `/models` endpoints. Set a custom base URL to use OpenAI or another compatible service.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
 - **CJK formatting**: Inserts `.na` after paragraph macros and wraps long lines at CJK punctuation to avoid unwanted spacing in groff output.
 - **Fish completions**: Includes a command-line completion file for the Fish shell.
-- **Provider interface**: Ships with a DeepSeek provider and allows other providers to be added through the `ModelProvider` trait.
 
 ## Installation
 
@@ -28,7 +28,7 @@ makepkg -si
 
 - Rust toolchain (install via `rustup`)
 - `man` command (man-db or a compatible implementation)
-- API key for a supported model provider
+- API key for an OpenAI-compatible service
 
 #### Build Steps
 
@@ -63,14 +63,19 @@ woman model set-model <model-name>
 # Set the API key
 woman model set-key your-api-key-here
 
-# Optional: set a custom API base URL
-woman model set-url https://api.deepseek.com/v1
-
-# Optional: thinking mode for models that support it
-# Disabled by default because it increases latency and cost.
-woman model set-thinking enabled        # or: disabled
-woman model set-effort low              # low | high | max
+# Optional: set a custom OpenAI-compatible API base URL
+# Defaults to https://api.openai.com/v1
+woman model set-url https://your-api.example/v1
 ```
+
+### API Compatibility
+
+The configured base URL uses these endpoints:
+
+- `POST /chat/completions` for translation
+- `GET /models` for `woman model list`
+
+Requests use the OpenAI chat completions format with `Authorization: Bearer <api-key>`. Streaming responses and non-streaming JSON responses are both supported.
 
 ### View Current Configuration
 
@@ -82,9 +87,8 @@ Example output:
 
 ```text
 Active Model: <model-name>
-API URL:      https://api.deepseek.com/v1
+API URL:      https://api.openai.com/v1
 API Key:      sk-••••••••abcd
-Thinking:     disabled
 ```
 
 ## Development
@@ -94,12 +98,6 @@ Thinking:     disabled
 ```bash
 cargo test
 ```
-
-### Adding a Model Provider
-
-1. Create `src/models/<provider>.rs`.
-2. Implement the `ModelProvider` trait.
-3. Register the provider in `get_provider()` and add its name to `list_providers()` in `src/models/mod.rs`.
 
 ## License
 
