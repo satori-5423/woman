@@ -58,6 +58,22 @@ function __woman_model_no_args
     test (count $args) -eq 0
 end
 
+function __woman_cached_models
+    set -l cache_home
+    if set -q XDG_CACHE_HOME; and test -n "$XDG_CACHE_HOME"
+        set cache_home $XDG_CACHE_HOME
+    else if set -q HOME; and test -n "$HOME"
+        set cache_home $HOME/.cache
+    else
+        return
+    end
+
+    set -l cache_file $cache_home/woman/models.txt
+    if test -r $cache_file
+        cat $cache_file
+    end
+end
+
 function __woman_model_subcommand_args
     set -l tokens (commandline -opc)
     set -l model_index 0
@@ -116,5 +132,6 @@ complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a
 complete -c woman -n '__woman_in_model_mode; and __woman_model_subcommand_is set-provider; and __woman_model_no_args' -a 'openai deepseek ollama opencode-go opencode' -d 'API provider'
 complete -c woman -n '__woman_in_model_mode; and __woman_model_subcommand_is set-thinking; and __woman_model_no_args' -a 'enabled disabled' -d 'Thinking mode'
 complete -c woman -n '__woman_in_model_mode; and __woman_model_subcommand_is set-effort; and __woman_model_no_args' -a 'low high max' -d 'Reasoning effort'
+complete -c woman -n '__woman_in_model_mode; and __woman_model_subcommand_is set-model; and __woman_model_no_args' -a '(__woman_cached_models)' -d 'Model'
 
 complete -c woman -n '__woman_in_model_mode; and not __woman_no_model_subcommand' -f

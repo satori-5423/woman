@@ -1,3 +1,4 @@
+use woman::cache;
 use woman::config::{self, DEFAULT_OLLAMA_CONTEXT, ReasoningEffort, ThinkingMode};
 use woman::models::{self, Transport};
 
@@ -37,6 +38,11 @@ fn cmd_list_models() -> Result<(), String> {
     let model_list = provider
         .fetch_models(&api_key, &api_url)
         .map_err(|e| format!("Error fetching models: {}", e))?;
+
+    let model_ids: Vec<&str> = model_list.iter().map(|model| model.id.as_str()).collect();
+    if let Err(error) = cache::write_model_list(&model_ids) {
+        eprintln!("[woman] warning: could not cache model list: {}", error);
+    }
 
     if model_list.is_empty() {
         println!("  (no models returned)");

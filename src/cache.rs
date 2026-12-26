@@ -9,6 +9,27 @@ pub fn path_for(original_path: &Path, locale: &str) -> Result<PathBuf, String> {
     Ok(cache_path(&translations_dir, original_path))
 }
 
+fn cache_root() -> Result<PathBuf, String> {
+    if let Ok(cache_home) = std::env::var("XDG_CACHE_HOME")
+        && !cache_home.trim().is_empty()
+    {
+        return Ok(PathBuf::from(cache_home).join("woman"));
+    }
+    let home =
+        std::env::var("HOME").map_err(|_| "HOME environment variable is not set".to_string())?;
+    Ok(PathBuf::from(home).join(".cache").join("woman"))
+}
+
+/// Write the model IDs fetched by `woman model list` for shell completion.
+pub fn write_model_list(model_ids: &[&str]) -> Result<(), String> {
+    let path = cache_root()?.join("models.txt");
+    let mut content = model_ids.join("\n");
+    if !content.is_empty() {
+        content.push('\n');
+    }
+    write(&path, &content)
+}
+
 fn cache_path(translations_dir: &Path, original_path: &Path) -> PathBuf {
     let mut components = original_path.components();
     if original_path.is_absolute() {

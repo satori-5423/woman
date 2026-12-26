@@ -82,6 +82,8 @@ woman model clear-key
 woman model set-url https://your-api.example/v1
 ```
 
+`woman model list` caches the fetched model IDs for Fish completion of `woman model set-model`.
+
 Changing providers resets the active model, API key, API URL, DeepSeek options, and Ollama context to defaults.
 
 ### Providers

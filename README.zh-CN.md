@@ -82,6 +82,8 @@ woman model clear-key
 woman model set-url https://your-api.example/v1
 ```
 
+`woman model list` 会缓存获取到的模型 ID，供 Fish 补全 `woman model set-model` 使用。
+
 切换提供商会将当前模型、API 密钥、API URL、DeepSeek 选项和 Ollama 上下文重置为默认值。
 
 ### 提供商
