@@ -8,7 +8,7 @@
 
 - **Locale-aware**: Detects the system locale and only translates in non-English environments.
 - **Automatic translation**: Translates page content while leaving commands, flags, syntax, and examples intact.
-- **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, and OpenCode Go configurations with sensible defaults.
+- **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, OpenCode Go, and OpenCode configurations with sensible defaults.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
 - **CJK formatting**: Inserts `.na` after paragraph macros and wraps long lines at CJK punctuation to avoid unwanted spacing in groff output.
 - **Fish completions**: Includes a command-line completion file for the Fish shell.
@@ -73,7 +73,7 @@ woman model clear-key
 woman model set-url https://your-api.example/v1
 ```
 
-Changing providers resets the active model, API key, API URL, and DeepSeek options to defaults.
+Changing providers resets the active model, API key, API URL, DeepSeek options, and Ollama context to defaults.
 
 ### Providers
 
@@ -96,6 +96,14 @@ woman model set-thinking enabled        # or: disabled
 woman model set-effort low              # low | high | max
 ```
 
+### Ollama Options
+
+Ollama requests use the native `/api/chat` endpoint with a default context length of 16384 and thinking output disabled. Increase the context length for long pages:
+
+```bash
+woman model set-context 32768
+```
+
 ### View Current Configuration
 
 ```bash
@@ -114,12 +122,12 @@ Thinking:     disabled
 
 ### API Compatibility
 
-HTTP providers use these OpenAI-format endpoints relative to the base URL:
+OpenAI-compatible HTTP providers use these endpoints relative to the base URL:
 
 - `POST /chat/completions` for translation
 - `GET /models` for `woman model list`
 
-Requests use `Authorization: Bearer <api-key>` when a key is present. Ollama works without a key. DeepSeek adds its optional thinking fields only for the `deepseek` provider.
+Ollama uses `POST /api/chat` for translation and `GET /v1/models` for model listing. Requests use `Authorization: Bearer <api-key>` when a key is present.
 
 ## Development
 

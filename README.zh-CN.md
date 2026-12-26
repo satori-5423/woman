@@ -8,7 +8,7 @@
 
 - **语言环境检测**：检测系统语言环境，仅在非英语环境下触发翻译。
 - **自动翻译**：翻译正文，同时保留命令名、选项、语法和示例。
-- **提供商预设**：内置 OpenAI 兼容、DeepSeek、Ollama 和 OpenCode Go 配置及默认值。
+- **提供商预设**：内置 OpenAI 兼容、DeepSeek、Ollama、OpenCode Go 和 OpenCode 配置及默认值。
 - **纯文本缓存**：将译文以未压缩文件保存，重复查询时可直接读取。
 - **CJK 排版**：在段落宏后插入 `.na`，并在 CJK 标点处拆分过长行，避免 groff 输出中出现多余空格。
 - **Fish 补全**：附带 Fish shell 的命令补全文件。
@@ -73,7 +73,7 @@ woman model clear-key
 woman model set-url https://your-api.example/v1
 ```
 
-切换提供商会将当前模型、API 密钥、API URL 和 DeepSeek 选项重置为默认值。
+切换提供商会将当前模型、API 密钥、API URL、DeepSeek 选项和 Ollama 上下文重置为默认值。
 
 ### 提供商
 
@@ -96,6 +96,14 @@ woman model set-thinking enabled        # 或：disabled
 woman model set-effort low              # low | high | max
 ```
 
+### Ollama 选项
+
+Ollama 请求使用原生 `/api/chat` 接口，默认上下文长度为 16384，并关闭思考输出。处理较长手册页时可增大上下文长度：
+
+```bash
+woman model set-context 32768
+```
+
 ### 查看当前配置
 
 ```bash
@@ -114,12 +122,12 @@ Thinking:     disabled
 
 ### API 兼容性
 
-HTTP 提供商使用相对于基础 URL 的以下 OpenAI 格式接口：
+OpenAI 兼容 HTTP 提供商使用相对于基础 URL 的以下接口：
 
 - `POST /chat/completions`：用于翻译
 - `GET /models`：用于 `woman model list`
 
-存在 API 密钥时，请求通过 `Authorization: Bearer <api-key>` 认证。Ollama 无需密钥。DeepSeek 仅在提供商为 `deepseek` 时添加思考模式相关字段。
+Ollama 使用 `POST /api/chat` 翻译，并通过 `GET /v1/models` 获取模型列表。存在 API 密钥时，请求通过 `Authorization: Bearer <api-key>` 认证。
 
 ## 开发
 
