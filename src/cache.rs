@@ -1,7 +1,6 @@
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::paths;
+use crate::system::{files, paths};
 
 /// Return the cache path for an original man page under the given locale.
 pub fn path_for(original_path: &Path, locale: &str) -> Result<PathBuf, String> {
@@ -49,47 +48,7 @@ pub fn read(path: &Path) -> Result<String, String> {
 
 /// Write a cached translation as plain text, creating parent directories.
 pub fn write(path: &Path, content: &str) -> Result<(), String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("Cache path has no parent: {}", path.display()))?;
-    std::fs::create_dir_all(parent).map_err(|e| {
-        format!(
-            "Failed to create cache parent directory {}: {}",
-            parent.display(),
-            e
-        )
-    })?;
-
-    let temp_path = temporary_path(path);
-    std::fs::write(&temp_path, content).map_err(|e| {
-        format!(
-            "Failed to write temporary cache file {}: {}",
-            temp_path.display(),
-            e
-        )
-    })?;
-
-    if let Err(error) = std::fs::rename(&temp_path, path) {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(format!(
-            "Failed to move cache file into place at {}: {}",
-            path.display(),
-            error
-        ));
-    }
-
-    Ok(())
-}
-
-fn temporary_path(path: &Path) -> PathBuf {
-    let file_name = path
-        .file_name()
-        .map(OsString::from)
-        .unwrap_or_else(|| OsString::from("translation"));
-    let mut temp_name = OsString::from(".");
-    temp_name.push(file_name);
-    temp_name.push(format!(".{}.tmp", std::process::id()));
-    path.with_file_name(temp_name)
+    files::write_atomic(path, content.as_bytes(), false)
 }
 
 #[cfg(test)]
@@ -123,7 +82,8 @@ mod tests {
 
         write(&path, "content\n").unwrap();
         assert_eq!(read(&path).unwrap(), "content\n");
-        assert!(!temporary_path(&path).exists());
+        let entries: Vec<_> = std::fs::read_dir(path.parent().unwrap()).unwrap().collect();
+        assert_eq!(entries.len(), 1);
 
         std::fs::remove_dir_all(&root).unwrap();
     }

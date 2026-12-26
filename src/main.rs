@@ -6,10 +6,10 @@ use std::process::ExitCode;
 use woman::cache;
 use woman::config;
 use woman::formatting;
-use woman::locale;
 use woman::man_args;
 use woman::manpage;
 use woman::models::{self, Transport};
+use woman::system::locale;
 use woman::translator;
 
 mod model_commands;

@@ -1,6 +1,6 @@
 use std::env;
 
-use woman::locale;
+use woman::system::locale;
 
 #[test]
 fn recognizes_english_and_fallback_locales() {

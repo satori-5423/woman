@@ -1,11 +1,9 @@
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use crate::paths;
-use crate::secrets;
+use crate::system::{files, paths, secrets};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -202,74 +200,10 @@ impl Config {
     }
 
     fn save_to(&self, path: &Path) -> Result<(), String> {
-        let parent = path
-            .parent()
-            .ok_or_else(|| format!("Config path has no parent: {}", path.display()))?;
-        fs::create_dir_all(parent).map_err(|e| {
-            format!(
-                "Failed to create config directory {}: {}",
-                parent.display(),
-                e
-            )
-        })?;
-
         let content = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize config: {}", e))?;
-        let temp_path = temporary_path(path);
-
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-
-        let mut file = options.open(&temp_path).map_err(|e| {
-            format!(
-                "Failed to create temporary config file {}: {}",
-                temp_path.display(),
-                e
-            )
-        })?;
-
-        let write_result = file
-            .write_all(content.as_bytes())
-            .and_then(|()| file.sync_all())
-            .map_err(|e| format!("Failed to write config file: {}", e));
-        drop(file);
-
-        if let Err(error) = write_result {
-            let _ = fs::remove_file(&temp_path);
-            return Err(error);
-        }
-
-        if let Err(error) = fs::rename(&temp_path, path) {
-            let _ = fs::remove_file(&temp_path);
-            return Err(format!(
-                "Failed to move config file into place at {}: {}",
-                path.display(),
-                error
-            ));
-        }
-
-        Ok(())
+        files::write_atomic(path, content.as_bytes(), true)
     }
-}
-
-fn temporary_path(path: &Path) -> PathBuf {
-    let suffix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
-    path.with_file_name(format!(
-        ".{}.{}.{}.tmp",
-        path.file_name()
-            .map(|name| name.to_string_lossy())
-            .unwrap_or_default(),
-        std::process::id(),
-        suffix
-    ))
 }
 
 fn get_config_path() -> Result<PathBuf, String> {

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::Config;
-use crate::secrets;
+use crate::system::secrets;
 
 pub mod deepseek;
 pub mod ollama;

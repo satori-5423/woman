@@ -3,7 +3,7 @@ use woman::cache;
 
 use woman::config::{self, DEFAULT_OLLAMA_CONTEXT, ReasoningEffort, ThinkingMode};
 use woman::models::{self, Transport};
-use woman::secrets;
+use woman::system::secrets;
 
 pub fn handle(args: &[String]) -> Result<(), String> {
     let Some(subcommand) = args.get(2).map(|s| s.as_str()) else {

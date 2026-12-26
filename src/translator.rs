@@ -68,7 +68,7 @@ fn debug_enabled() -> bool {
 
 /// Save the raw API response body under the woman debug directory (best effort).
 fn dump_response_body(body: &[u8], filename: &str) {
-    if let Ok(dir) = crate::paths::data_dir().map(|d| d.join("debug"))
+    if let Ok(dir) = crate::system::paths::data_dir().map(|d| d.join("debug"))
         && std::fs::create_dir_all(&dir).is_ok()
     {
         let path = dir.join(filename);
