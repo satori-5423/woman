@@ -1,22 +1,22 @@
-<h1 align="center">woman — AI 驱动的手册页翻译工具</h1>
+<h1 align="center">woman — AI 手册页翻译工具</h1>
 
 <p align="center"><a href="README.md">English</a> | <strong>中文</strong></p>
 
-**woman** 是 `man` 命令的透明替代品，能够利用大语言模型自动将英文手册页翻译成您的母语。它在非英语语言环境下自动拦截 `man` 查询，通过 LLM API 翻译原始手册页源码，缓存结果并展示——全程保留原始手册页的格式、章节结构和 groff 宏。
+**woman** 是 `man` 的替代命令，可通过大语言模型（LLM）将英文手册页翻译成目标语言。在非英语语言环境下，它会定位原始英文手册页，将 roff 源码发送给兼容的对话补全 API，缓存译文并通过 `man` 显示。译文保留原始章节结构和 groff 宏。
 
 ## 功能特性
 
-- **🌍 语言环境感知**：检测系统语言环境，仅在非英语环境时进行翻译
-- **🤖 AI 驱动翻译**：使用 LLM API 进行高质量的技术文档翻译
-- **⚡ 缓存机制**：翻译结果以未压缩文件缓存，重复查询即时返回
-- **🔧 智能格式化**：自动插入 `.na`（不调整）指令，防止 groff 在 CJK 文本中添加额外空格
-- **📏 CJK 自动换行**：在 CJK 标点符号处自动断开过长行
-- **🐟 Fish Shell 补全**：附带 fish shell 的命令补全文件
-- **🔌 可扩展模型支持**：插件化的模型提供商架构（内置 DeepSeek，易于扩展）
+- **语言环境检测**：检测系统语言环境，仅在非英语环境下触发翻译。
+- **自动翻译**：通过 LLM API 翻译正文，同时保留命令名、选项、语法和示例。
+- **纯文本缓存**：将译文以未压缩文件保存，重复查询时可直接读取。
+- **CJK 排版**：在段落宏后插入 `.na`，并在 CJK 标点处拆分过长行，避免 groff 输出中出现多余空格。
+- **Fish 补全**：附带 Fish shell 的命令补全文件。
+- **模型提供商接口**：内置 DeepSeek，可通过 `ModelProvider` trait 添加其他提供商。
 
 ## 安装
 
 ### Arch Linux
+
 ```bash
 curl -O https://raw.githubusercontent.com/satori-5423/woman/main/PKGBUILD
 makepkg -si
@@ -26,17 +26,20 @@ makepkg -si
 
 #### 前置依赖
 
-- `cargo` 命令（安装 cargo 或 rustup）
-- `man` 命令（man-db 或同类工具）
-- 兼容 LLM 提供商的 API 密钥
+- Rust 工具链（可通过 `rustup` 安装）
+- `man` 命令（man-db 或兼容实现）
+- 受支持模型提供商的 API 密钥
 
 #### 构建步骤
+
 ```bash
 git clone https://github.com/satori-5423/woman.git
 cd woman
 cargo build --release
 cp target/release/woman ~/.local/bin/woman
 ```
+
+请确保 `~/.local/bin` 已加入 `PATH`。
 
 #### Shell 补全（Fish）
 
@@ -54,18 +57,17 @@ woman 的配置文件位于 `~/.local/share/woman/config.json`。
 # 列出可用模型
 woman model list
 
-# 设置激活模型
+# 设置当前模型
 woman model set-model <model-name>
 
 # 设置 API 密钥
 woman model set-key your-api-key-here
 
-# （可选）设置自定义 API 地址
+# 可选：设置自定义 API 地址
 woman model set-url https://api.deepseek.com/v1
 
-# （可选）支持该参数的模型的思考模式
-# 思考模式会明显增加翻译耗时和费用，woman 默认关闭；
-# 如需开启（或调节思考强度）：
+# 可选：思考模式（仅限支持该参数的模型）
+# 默认关闭，开启后会增加延迟和费用。
 woman model set-thinking enabled        # 或：disabled
 woman model set-effort low              # low | high | max
 ```
@@ -78,10 +80,11 @@ woman model show
 
 示例输出：
 
-```
+```text
 Active Model: <model-name>
 API URL:      https://api.deepseek.com/v1
 API Key:      sk-••••••••abcd
+Thinking:     disabled
 ```
 
 ## 开发
@@ -92,12 +95,11 @@ API Key:      sk-••••••••abcd
 cargo test
 ```
 
-### 添加新的模型提供商
+### 添加模型提供商
 
-1. 创建 `src/models/<提供商>.rs`
-2. 实现 `ModelProvider` trait
-3. 在 `src/models/mod.rs` 中注册
-4. 将提供商名称添加到 `list_providers()` 中
+1. 创建 `src/models/<provider>.rs`。
+2. 实现 `ModelProvider` trait。
+3. 在 `src/models/mod.rs` 的 `get_provider()` 中注册，并将名称加入 `list_providers()`。
 
 ## 许可证
 
