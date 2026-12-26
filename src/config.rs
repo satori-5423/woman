@@ -113,8 +113,15 @@ impl Config {
     pub fn load() -> Self {
         let default_config = Config::default();
 
-        let Ok(path) = get_config_path() else {
-            return default_config;
+        let path = match get_config_path() {
+            Ok(path) => path,
+            Err(error) => {
+                eprintln!(
+                    "[woman] Warning: could not determine config path: {}",
+                    error
+                );
+                return default_config;
+            }
         };
         if !path.exists() {
             if let Err(error) = default_config.save_to(&path) {

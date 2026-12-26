@@ -6,22 +6,69 @@ use woman::models::{self, Transport};
 use woman::secrets;
 
 pub fn handle(args: &[String]) -> Result<(), String> {
-    let subcommand = args.get(2).map(|s| s.as_str()).unwrap_or("help");
+    let Some(subcommand) = args.get(2).map(|s| s.as_str()) else {
+        print_model_help();
+        return Ok(());
+    };
+
     match subcommand {
-        "list" => cmd_list_models(),
-        "show" => cmd_show_config(),
-        "set-provider" => cmd_set_provider(args),
-        "set-model" => cmd_set_model(args),
-        "set-key" => cmd_set_key(args),
-        "clear-key" => cmd_clear_key(),
-        "set-url" => cmd_set_url(args),
-        "set-thinking" => cmd_set_thinking(args),
-        "set-effort" => cmd_set_effort(args),
-        "set-context" => cmd_set_context(args),
-        _ => {
+        "list" => {
+            warn_extra_args(args, 3);
+            cmd_list_models()
+        }
+        "show" => {
+            warn_extra_args(args, 3);
+            cmd_show_config()
+        }
+        "set-provider" => {
+            warn_extra_args(args, 4);
+            cmd_set_provider(args)
+        }
+        "set-model" => {
+            warn_extra_args(args, 4);
+            cmd_set_model(args)
+        }
+        "set-key" => {
+            warn_extra_args(args, 4);
+            cmd_set_key(args)
+        }
+        "clear-key" => {
+            warn_extra_args(args, 3);
+            cmd_clear_key()
+        }
+        "set-url" => {
+            warn_extra_args(args, 4);
+            cmd_set_url(args)
+        }
+        "set-thinking" => {
+            warn_extra_args(args, 4);
+            cmd_set_thinking(args)
+        }
+        "set-effort" => {
+            warn_extra_args(args, 4);
+            cmd_set_effort(args)
+        }
+        "set-context" => {
+            warn_extra_args(args, 4);
+            cmd_set_context(args)
+        }
+        "help" | "-h" | "--help" => {
             print_model_help();
             Ok(())
         }
+        _ => Err(format!(
+            "Error: unknown model subcommand '{}'. Run `woman model help`.",
+            subcommand
+        )),
+    }
+}
+
+fn warn_extra_args(args: &[String], max_args: usize) {
+    if args.len() > max_args {
+        eprintln!(
+            "[woman] warning: ignoring extra arguments: {}",
+            args[max_args..].join(" ")
+        );
     }
 }
 
@@ -132,22 +179,26 @@ fn cmd_set_model(args: &[String]) -> Result<(), String> {
 fn cmd_set_key(args: &[String]) -> Result<(), String> {
     let cfg = config::Config::load();
     let provider = models::resolve_provider(&cfg.provider)?;
-    let value = read_api_key(args)?;
+    let Some(value) = read_api_key(args)? else {
+        secrets::clear_api_key(provider.id())
+            .map_err(|error| format!("Error clearing API key: {}", error))?;
+        println!("API key cleared.");
+        return Ok(());
+    };
     secrets::set_api_key(provider.id(), &value)
         .map_err(|error| format!("Error storing API key: {}", error))?;
     println!("API key stored in system keyring.");
     Ok(())
 }
 
-fn read_api_key(args: &[String]) -> Result<String, String> {
+fn read_api_key(args: &[String]) -> Result<Option<String>, String> {
     if let Some(value) = args.get(3) {
-        if value.trim().is_empty() {
-            return Err("Error: API key cannot be empty.".to_string());
+        if !value.is_empty() {
+            eprintln!(
+                "[woman] warning: passing the API key as an argument exposes it in shell history; pipe it on stdin instead."
+            );
         }
-        eprintln!(
-            "[woman] warning: passing the API key as an argument exposes it in shell history; pipe it on stdin instead."
-        );
-        return Ok(value.clone());
+        return Ok((!value.is_empty()).then(|| value.clone()));
     }
 
     let mut input = String::new();
@@ -158,7 +209,7 @@ fn read_api_key(args: &[String]) -> Result<String, String> {
     if key.is_empty() {
         Err("Error: no API key provided on stdin.".to_string())
     } else {
-        Ok(key.to_string())
+        Ok(Some(key.to_string()))
     }
 }
 

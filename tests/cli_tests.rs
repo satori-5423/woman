@@ -218,6 +218,36 @@ fn thinking_settings_require_supporting_provider() {
 }
 
 #[test]
+fn validates_extra_arguments_and_unknown_subcommands() {
+    let root = temp_dir("validation");
+    let _ = fs::remove_dir_all(&root);
+
+    assert!(run(&root, &["model", "set-model", ""]).status.success());
+    let show = run(&root, &["model", "show"]);
+    assert!(String::from_utf8_lossy(&show.stdout).contains("Active Model: <not set>"));
+
+    assert!(run(&root, &["model", "set-url", ""]).status.success());
+    let show = run(&root, &["model", "show"]);
+    assert!(String::from_utf8_lossy(&show.stdout).contains("https://api.openai.com/v1"));
+
+    let output = run(&root, &["model", "set-model", "first", "extra"]);
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("ignoring extra arguments: extra"));
+    let show = run(&root, &["model", "show"]);
+    assert!(String::from_utf8_lossy(&show.stdout).contains("Active Model: first"));
+
+    let output = run(&root, &["model", "clear-key", "extra"]);
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("ignoring extra arguments: extra"));
+
+    let output = run(&root, &["model", "unknown-subcommand"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown model subcommand"));
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn model_commands_require_values() {
     let root = temp_dir("missing");
     let _ = fs::remove_dir_all(&root);

@@ -33,7 +33,12 @@ impl ModelProvider for OpenCodeGo {
     }
 
     fn credential_hint(&self, configured_key: &str) -> Option<&'static str> {
-        configured_key.trim().is_empty().then_some("<OpenCode CLI>")
+        if !configured_key.trim().is_empty() {
+            return None;
+        }
+        opencode_cli_access_token()
+            .is_some()
+            .then_some("<OpenCode CLI>")
     }
 
     fn extra_headers(&self) -> Vec<(&'static str, String)> {

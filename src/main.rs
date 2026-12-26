@@ -15,6 +15,11 @@ use woman::translator;
 mod model_commands;
 
 fn main() -> ExitCode {
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() > 1 && (args[1] == "model" || args[1] == "--model") {
