@@ -2,13 +2,13 @@
 
 <p align="center"><strong>English</strong> | <a href="README.zh-CN.md">中文</a></p>
 
-**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, extracts its prose into structured text segments, sends them to the configured provider, reassembles the roff structure in code, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
+**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, extracts text segments from headings, prose, macro arguments, tags, and preformatted lines, sends them with the full roff source to the configured provider, reassembles the roff structure in code, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
 
 ## Features
 
 - **Locale-aware**: Detects the system locale and only translates in non-English environments.
-- **Automatic translation**: Translates page content while leaving commands, flags, syntax, and examples intact.
-- **Format-preserving translation**: Sends prose segments together with the original roff as read-only context, then reassembles roff macros, escapes, tables, code blocks, and layout in code. Ambiguous blocks are left untouched.
+- **Automatic translation**: The model decides for each segment whether to translate it or keep commands, flags, syntax, examples, and layout unchanged.
+- **Format-preserving translation**: Sends text segments together with the full original roff as read-only context. Segments the model omits are kept byte-for-byte, and code reassembles roff macros, escapes, tables, code blocks, and layout.
 - **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, OpenCode Go, and OpenCode configurations with sensible defaults.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
 - **CJK formatting**: Avoids excessive spacing in justified CJK text and wraps long lines at CJK punctuation.

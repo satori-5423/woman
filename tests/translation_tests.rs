@@ -92,7 +92,12 @@ A\tB\n\
             "test [[0]] sample",
             "DESCRIPTION",
             "This is [[0]]bold[[1]] text across lines with [[2]] option.",
-            "Include all."
+            "[[0]][[1]]a[[2]]",
+            "Include all.",
+            "code   block",
+            "allbox;",
+            "l l.",
+            "A\tB"
         ]
     );
 
@@ -102,20 +107,25 @@ A\tB\n\
             {"id": 1, "text": "测试 [[0]] 示例"},
             {"id": "2", "text": "描述"},
             {"id": 3, "text": "这是 [[0]]粗体[[1]] 文本，跨行使用 [[2]] 选项。"},
-            {"id": 4, "text": "包含全部。"}
+            {"id": 4, "text": null},
+            {"id": 5, "text": "包含全部。"},
+            {"id": 6, "text": null},
+            {"id": 7, "text": null},
+            {"id": 8, "text": null},
+            {"id": 9, "text": null}
         ]
     });
     let restored = document.apply_response(&response.to_string()).unwrap();
     assert!(restored.contains(".SH 名称\n"));
     assert!(restored.contains("测试 \\- 示例\n"));
     assert!(restored.contains("这是 \\fB粗体\\fR 文本，跨行使用 \\- 选项。\n"));
-    assert!(restored.contains(".BR \\-a\n包含全部。\n"));
+    assert!(restored.contains(".TP\n.BR \\-a\n包含全部。\n"));
     assert!(restored.contains(".nf\ncode   block\n.fi\n"));
     assert!(restored.contains("A\tB\n.TE\n"));
 }
 
 #[test]
-fn leaves_plain_next_line_tags_untouched() {
+fn lets_model_decide_plain_next_line_tags() {
     let source = ".SH OPTIONS\n.TP\n-a, --all\nInclude all entries.\n";
     let document = PreparedDocument::prepare(source).unwrap();
     let request: Value =
@@ -126,41 +136,117 @@ fn leaves_plain_next_line_tags_untouched() {
         .iter()
         .map(|segment| segment["text"].as_str().unwrap())
         .collect();
-    assert_eq!(texts, ["OPTIONS", "Include all entries."]);
+    assert_eq!(texts, ["OPTIONS", "-a, --all", "Include all entries."]);
 
     let restored = document
         .apply_response(
-            r#"{"translations":[{"id":0,"text":"选项"},{"id":1,"text":"包含所有条目。"}]}"#,
+            r#"{"translations":[{"id":0,"text":"选项"},{"id":1,"text":null},{"id":2,"text":"包含所有条目。"}]}"#,
         )
         .unwrap();
     assert!(restored.contains(".SH 选项\n.TP\n-a, --all\n包含所有条目。\n"));
+
+    let source = ".SH DESCRIPTION\n.TP\nNetwork, IPC, and UTS namespaces\nDescription text.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let restored = document
+        .apply_response(
+            r#"{"translations":[{"id":0,"text":"描述"},{"id":1,"text":"网络、IPC 和 UTS 命名空间"},{"id":2,"text":"说明文字。"}]}"#,
+        )
+        .unwrap();
+    assert!(
+        restored.contains(".TP\n网络、IPC 和 UTS 命名空间\n说明文字。\n"),
+        "restored:\n{restored}"
+    );
 }
 
 #[test]
-fn leaves_ambiguous_roff_content_untouched() {
-    let link = "\\X'tty: link https://example.com'text\\X'tty: link'";
-    let source = format!(
-        ".SH NAME\n\
-{link}\n\
-continued \\c\n\
-next line\n"
-    );
-    let document = PreparedDocument::prepare(&source).unwrap();
+fn translates_ambiguous_roff_escapes_with_placeholders() {
+    let source = ".SH NAME\n\
+A \\X'tty: link https://example.com'\\fBnumeric mode\\fP\\X'tty: link' is from \\*(``digits\\*(''.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
     let request: Value =
         serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
     let segments = request["segments"].as_array().unwrap();
-    assert_eq!(segments.len(), 1);
-    assert_eq!(segments[0]["text"], "NAME");
+    assert_eq!(segments.len(), 2);
+    assert_eq!(
+        segments[1]["text"],
+        "A [[0]][[1]]numeric mode[[2]][[3]] is from [[4]]digits[[5]]."
+    );
 
-    let restored = document
-        .apply_response(r#"{"translations":[{"id":0,"text":"名称"}]}"#)
-        .unwrap();
-    assert!(restored.contains(&format!(".SH 名称\n{link}\n")));
-    assert!(restored.contains("continued \\c\nnext line\n"));
+    let response = json!({
+        "translations": [
+            {"id": 0, "text": "名称"},
+            {"id": 1, "text": "甲 [[0]][[1]]数字模式[[2]][[3]] 来自 [[4]]数字[[5]]。"}
+        ]
+    });
+    let restored = document.apply_response(&response.to_string()).unwrap();
+    assert!(restored.contains(
+        ".SH 名称\n甲 \\X'tty: link https://example.com'\\fB数字模式\\fP\\X'tty: link' 来自 \\*(``数字\\*(''。\n"
+    ));
 }
 
 #[test]
-fn rejects_missing_or_broken_placeholders() {
+fn joins_line_continuations_and_inline_font_macros() {
+    let source = ".SH NAME\nThe close-on-\\c\n.IR exec\nflag.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let segments = request["segments"].as_array().unwrap();
+    assert_eq!(segments[1]["text"], "The close-on-[[0]]exec[[1]] flag.");
+
+    let restored = document
+        .apply_response(
+            r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":"close-on-[[0]]exec[[1]] 标志。"}]}"#,
+        )
+        .unwrap();
+    assert!(restored.contains(".SH 名称\nclose-on-\\fIexec\\fP 标志。\n"));
+
+    let restored = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":null}]}"#)
+        .unwrap();
+    assert!(restored.contains(".SH 名称\nThe close-on-\\c\n.IR exec\nflag.\n"));
+}
+
+#[test]
+fn translates_prose_in_font_macros_and_keeps_syntax_verbatim() {
+    let source = ".SH NAME\n.TP\n.B Example Get current allowed UUIDs list\n.IR \"The following sections are informative.\"\n.TP\n.BR \"unsigned long long\" .\n.nf\n  code   block\n.fi\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let segments = request["segments"].as_array().unwrap();
+    let texts: Vec<_> = segments
+        .iter()
+        .map(|segment| segment["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "NAME",
+            "[[0]]Example Get current allowed UUIDs list[[1]]",
+            "[[0]]The following sections are informative.[[1]]",
+            "[[0]]unsigned long long[[1]].[[2]]",
+            "code   block"
+        ]
+    );
+
+    let response = json!({
+        "translations": [
+            {"id": 0, "text": "名称"},
+            {"id": 1, "text": "[[0]]示例：获取当前允许的 UUID 列表[[1]]"},
+            {"id": 2, "text": "[[0]]以下各节仅供参考。[[1]]"}
+        ]
+    });
+    let restored = document.apply_response(&response.to_string()).unwrap();
+    assert!(restored.contains("\\fB示例：获取当前允许的 UUID 列表\\fP\n"));
+    assert!(restored.contains("\\fI以下各节仅供参考。\\fP\n"));
+    assert!(restored.contains(".TP\n.BR \"unsigned long long\" .\n"));
+    assert!(
+        restored.contains(".nf\n  code   block\n.fi\n"),
+        "restored:\n{restored}"
+    );
+}
+
+#[test]
+fn rejects_broken_placeholders_and_keeps_omitted_segments() {
     let document = PreparedDocument::prepare(".SH NAME\n\\fBbold\\fR\n").unwrap();
     let error = document
         .apply_response(r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":"粗体"}]}"#)
@@ -174,10 +260,10 @@ fn rejects_missing_or_broken_placeholders() {
         .unwrap_err();
     assert!(error.contains("unexpected placeholder"));
 
-    let error = document
+    let restored = document
         .apply_response(r#"{"translations":[{"id":0,"text":"名称"}]}"#)
-        .unwrap_err();
-    assert!(error.contains("expected 2"));
+        .unwrap();
+    assert!(restored.contains(".SH 名称\n\\fBbold\\fR\n"));
 }
 
 #[test]
@@ -201,11 +287,76 @@ fn restores_placeholders_after_literal_brackets() {
 }
 
 #[test]
+fn rejects_malformed_placeholder_shaped_tokens() {
+    let document = PreparedDocument::prepare(".SH NAME\nplain\n").unwrap();
+    for text in ["[[-1]]", "[[abc]]", "[[[abc]]"] {
+        let response = json!({
+            "translations": [
+                {"id": 0, "text": "名称"},
+                {"id": 1, "text": text}
+            ]
+        });
+        let error = document.apply_response(&response.to_string()).unwrap_err();
+        assert!(
+            error.contains("malformed placeholder"),
+            "text: {text}, error: {error}"
+        );
+    }
+}
+
+#[test]
+fn handles_literal_double_brackets_and_keep_decisions() {
+    let document = PreparedDocument::prepare(".SH NAME\nUse [[foo]] and ]] here\n").unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let segments = request["segments"].as_array().unwrap();
+    assert_eq!(segments[1]["text"], "Use [[0]][foo[[1]]] and [[2]]] here");
+
+    let response = json!({
+        "translations": [
+            {"id": 0, "text": "名称"},
+            {"id": 1, "text": "使用 [[0]][foo[[1]]] 和 [[2]]] 这里"}
+        ]
+    });
+    let restored = document.apply_response(&response.to_string()).unwrap();
+    assert!(restored.contains(".SH 名称\n使用 [[foo]] 和 ]] 这里\n"));
+
+    let restored = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":null}]}"#)
+        .unwrap();
+    assert!(restored.contains(".SH 名称\nUse [[foo]] and ]] here\n"));
+}
+
+#[test]
 fn accepts_fenced_json_responses() {
     let document = PreparedDocument::prepare(".SH NAME\ntest\n").unwrap();
     let response = "```json\n{\"translations\":[{\"id\":0,\"text\":\"名称\"},{\"id\":1,\"text\":\"测试\"}]}\n```";
     let restored = document.apply_response(response).unwrap();
     assert!(restored.contains(".SH 名称\n测试\n"));
+}
+
+#[test]
+fn extracts_small_font_macro_text() {
+    let source = ".SH NAME\n.SM POSIX\nis a standard.\n.PP\n.SB BOLD\ntext.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let segments = request["segments"].as_array().unwrap();
+    assert_eq!(segments[1]["text"], "[[0]]POSIX[[1]] is a standard.");
+    assert_eq!(segments[2]["text"], "[[0]][[1]]BOLD[[2]][[3]] text.");
+}
+
+#[test]
+fn lets_model_translate_plain_lines_in_protected_blocks() {
+    let document = PreparedDocument::prepare(".SH TEST\n.nf\n  hello world\n.fi\n").unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    assert_eq!(request["segments"][1]["text"], "hello world");
+
+    let restored = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"测试"},{"id":1,"text":"你好世界"}]}"#)
+        .unwrap();
+    assert!(restored.contains(".SH 测试\n.nf\n  你好世界\n.fi\n"));
 }
 
 #[test]

@@ -30,17 +30,18 @@ OpenAI-compatible API.
 .PP
 In a non-English locale,
 .B woman
-locates the original English page, translates its prose with the selected
-provider, stores the result in a cache, and displays it with
+locates the original English page, extracts text segments from headings,
+prose, macro arguments, tags, and preformatted lines, and sends them to the
+selected provider together with the full roff source as read-only context.
+The model decides for each segment whether to translate it or keep it
+unchanged. Segments the model omits are reused byte-for-byte. The result is
+stored in a cache and displayed with
 .BR man (1).
-Translation segments preserve the original command names, options, syntax,
-and examples. The original roff source is sent as read-only context so the
-model can distinguish prose from commands and syntax.
 .PP
 Roff macros, inline escapes, tables, no-fill blocks, and page layout are
-handled by
-.BR woman .
-Ambiguous or protected blocks are left unchanged.
+reassembled by
+.BR woman
+from the original template.
 .SH OPTIONS
 The following options are specific to
 .BR woman :

@@ -28,7 +28,8 @@ enum TranslationResponse {
 #[derive(Deserialize)]
 struct ResponseSegment {
     id: SegmentId,
-    text: String,
+    #[serde(default)]
+    text: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +57,7 @@ enum Part {
 
 struct PreparedSegment {
     id: usize,
+    original: String,
     prefix: String,
     suffix: String,
     model_text: String,
@@ -70,8 +72,21 @@ pub struct PreparedDocument {
 
 impl PreparedDocument {
     pub fn prepare(roff: &str) -> Result<Self, String> {
-        let lines: Vec<&str> = roff.lines().collect();
-        let protected = protected_lines(&lines);
+        let original_lines: Vec<&str> = roff.lines().collect();
+        let protected = protected_lines(&original_lines);
+        let working_lines: Vec<String> = original_lines
+            .iter()
+            .enumerate()
+            .map(|(index, line)| {
+                if protected[index] {
+                    (*line).to_string()
+                } else {
+                    convert_font_macro_line(line).unwrap_or_else(|| (*line).to_string())
+                }
+            })
+            .collect();
+        let lines: Vec<&str> = working_lines.iter().map(String::as_str).collect();
+
         let mut document = Self {
             parts: Vec::new(),
             segments: Vec::new(),
@@ -81,22 +96,40 @@ impl PreparedDocument {
 
         while index < lines.len() {
             let line = lines[index];
+            let original_line = original_lines[index];
 
             if next_line_is_tag {
-                document.push_raw(line);
                 next_line_is_tag = false;
-                index += 1;
-                continue;
-            }
-
-            if protected[index] {
-                document.push_raw(line);
+                if !line.trim().is_empty()
+                    && !is_control_line(line)
+                    && !protected[index]
+                    && let Some(segment) =
+                        parse_single_line(line, original_line, document.segments.len())
+                {
+                    document.push_segment(segment);
+                } else {
+                    document.push_raw(original_line);
+                }
                 index += 1;
                 continue;
             }
 
             if line.trim().is_empty() {
-                document.push_raw(line);
+                document.push_raw(original_line);
+                index += 1;
+                continue;
+            }
+
+            if protected[index] {
+                if is_control_line(line) {
+                    document.push_raw(original_line);
+                } else if let Some(segment) =
+                    parse_single_line(line, original_line, document.segments.len())
+                {
+                    document.push_segment(segment);
+                } else {
+                    document.push_raw(original_line);
+                }
                 index += 1;
                 continue;
             }
@@ -105,10 +138,10 @@ impl PreparedDocument {
                 if is_next_line_tag_macro(line) {
                     next_line_is_tag = true;
                 }
-                if let Some(segment) = parse_heading(line, document.segments.len()) {
+                if let Some(segment) = parse_heading(line, original_line, document.segments.len()) {
                     document.push_segment(segment);
                 } else {
-                    document.push_raw(line);
+                    document.push_raw(original_line);
                 }
                 index += 1;
                 continue;
@@ -123,11 +156,15 @@ impl PreparedDocument {
                 index += 1;
             }
 
-            if let Some(segment) = parse_paragraph(&lines[start..index], document.segments.len()) {
+            if let Some(segment) = parse_paragraph(
+                &lines[start..index],
+                &original_lines[start..index],
+                document.segments.len(),
+            ) {
                 document.push_segment(segment);
             } else {
-                for line in &lines[start..index] {
-                    document.push_raw(line);
+                for original in &original_lines[start..index] {
+                    document.push_raw(original);
                 }
             }
         }
@@ -193,14 +230,6 @@ impl PreparedDocument {
     }
 
     fn apply_translations(&self, translations: Vec<ResponseSegment>) -> Result<String, String> {
-        if translations.len() != self.segments.len() {
-            return Err(format!(
-                "Translation response returned {} segments, expected {}",
-                translations.len(),
-                self.segments.len()
-            ));
-        }
-
         let mut by_id = HashMap::with_capacity(translations.len());
         for segment in translations {
             let id = segment.id.as_usize()?;
@@ -218,9 +247,10 @@ impl PreparedDocument {
                 Part::Raw(raw) => output.push_str(raw),
                 Part::Segment(id) => {
                     let segment = &self.segments[*id];
-                    let translated = by_id
-                        .remove(&segment.id)
-                        .ok_or_else(|| format!("missing translation segment id: {}", segment.id))?;
+                    let Some(Some(translated)) = by_id.remove(&segment.id) else {
+                        output.push_str(&segment.original);
+                        continue;
+                    };
                     if translated.contains('\\') {
                         return Err(format!(
                             "translation segment {} contains an unexpected roff escape",
@@ -265,7 +295,150 @@ fn is_next_line_tag_macro(line: &str) -> bool {
         || trimmed == ".IP"
 }
 
-fn parse_heading(line: &str, id: usize) -> Option<PreparedSegment> {
+fn convert_font_macro_line(line: &str) -> Option<String> {
+    let leading_len = line.len() - line.trim_start().len();
+    let leading = &line[..leading_len];
+    let rest = &line[leading_len..];
+    let after_dot = rest.strip_prefix('.')?;
+    let name_end = after_dot.find([' ', '\t']).unwrap_or(after_dot.len());
+    let name = &after_dot[..name_end];
+    let after_name = &after_dot[name_end..];
+    if !after_name.starts_with([' ', '\t']) {
+        return None;
+    }
+    let args_raw = after_name.trim_start_matches([' ', '\t']);
+    if args_raw.trim().is_empty() {
+        return None;
+    }
+    let args = parse_macro_args(args_raw)?;
+    if args.is_empty() {
+        return None;
+    }
+
+    let converted = match name {
+        "B" => format!("\\fB{}\\fP", args.join(" ")),
+        "I" => format!("\\fI{}\\fP", args.join(" ")),
+        "SM" => format!("\\s-1{}\\s+1", args.join(" ")),
+        "SB" => format!("\\s-1\\fB{}\\fP\\s+1", args.join(" ")),
+        "BR" => render_alternating_fonts(&args, "BR"),
+        "BI" => render_alternating_fonts(&args, "BI"),
+        "IB" => render_alternating_fonts(&args, "IB"),
+        "IR" => render_alternating_fonts(&args, "IR"),
+        "RB" => render_alternating_fonts(&args, "RB"),
+        "RI" => render_alternating_fonts(&args, "RI"),
+        _ => return None,
+    };
+    Some(format!("{}{}", leading, converted))
+}
+
+fn render_alternating_fonts(args: &[String], fonts: &str) -> String {
+    let fonts: Vec<char> = fonts.chars().collect();
+    let mut output = String::new();
+    for (index, arg) in args.iter().enumerate() {
+        output.push_str("\\f");
+        output.push(fonts[index % fonts.len()]);
+        output.push_str(arg);
+    }
+    output.push_str("\\fP");
+    output
+}
+
+fn strip_roff_comment(input: &str) -> &str {
+    let mut index = 0;
+    while index < input.len() {
+        let rest = &input[index..];
+        let ch = rest.chars().next().unwrap();
+        if ch == '\\' {
+            let after = &rest[1..];
+            if let Some(next) = after.chars().next() {
+                if next == '"' {
+                    return &input[..index];
+                }
+                index += 1 + next.len_utf8();
+                continue;
+            }
+            break;
+        }
+        index += ch.len_utf8();
+    }
+    input
+}
+
+fn parse_macro_args(input: &str) -> Option<Vec<String>> {
+    let input = strip_roff_comment(input);
+    let mut args = Vec::new();
+    let mut index = 0;
+
+    while index < input.len() {
+        let rest = &input[index..];
+        let ch = rest.chars().next()?;
+        if ch == ' ' || ch == '\t' {
+            index += 1;
+            continue;
+        }
+
+        let mut arg = String::new();
+        if ch == '"' {
+            index += 1;
+            let mut closed = false;
+            while index < input.len() {
+                let rest = &input[index..];
+                let ch = rest.chars().next()?;
+                if ch == '"' {
+                    index += 1;
+                    closed = true;
+                    break;
+                }
+                if ch == '\\' {
+                    arg.push(ch);
+                    index += 1;
+                    if index < input.len() {
+                        let next = input[index..].chars().next()?;
+                        arg.push(next);
+                        index += next.len_utf8();
+                    }
+                } else {
+                    arg.push(ch);
+                    index += ch.len_utf8();
+                }
+            }
+            if !closed {
+                return None;
+            }
+            if index < input.len() {
+                let next = input[index..].chars().next()?;
+                if next != ' ' && next != '\t' {
+                    return None;
+                }
+            }
+        } else {
+            while index < input.len() {
+                let rest = &input[index..];
+                let ch = rest.chars().next()?;
+                if ch == ' ' || ch == '\t' {
+                    break;
+                }
+                if ch == '\\' {
+                    arg.push(ch);
+                    index += 1;
+                    if index < input.len() {
+                        let next = input[index..].chars().next()?;
+                        arg.push(next);
+                        index += next.len_utf8();
+                    }
+                } else {
+                    arg.push(ch);
+                    index += ch.len_utf8();
+                }
+            }
+        }
+        args.push(arg);
+    }
+
+    Some(args)
+}
+
+fn parse_heading(line: &str, original_line: &str, id: usize) -> Option<PreparedSegment> {
     let leading_len = line.len() - line.trim_start().len();
     let leading = &line[..leading_len];
     let rest = &line[leading_len..];
@@ -301,13 +474,14 @@ fn parse_heading(line: &str, id: usize) -> Option<PreparedSegment> {
     };
 
     let mut placeholders = Vec::new();
-    let text = protect_escapes(inner, &mut placeholders)?;
+    let text = protect_escapes(inner, &mut placeholders);
     if text.trim().is_empty() {
         return None;
     }
 
     Some(PreparedSegment {
         id,
+        original: format!("{}\n", original_line),
         prefix: format!("{}{}{}{}", leading, macro_name, whitespace, open_quote),
         suffix: format!("{}\n", close_quote),
         model_text: text,
@@ -316,28 +490,78 @@ fn parse_heading(line: &str, id: usize) -> Option<PreparedSegment> {
     })
 }
 
-fn parse_paragraph(lines: &[&str], id: usize) -> Option<PreparedSegment> {
+fn parse_single_line(line: &str, original_line: &str, id: usize) -> Option<PreparedSegment> {
+    if line.trim().is_empty() {
+        return None;
+    }
+    let leading_len = line.len() - line.trim_start().len();
+    let leading = &line[..leading_len];
+    let without_trailing = line.trim_end();
+    let body = &line[leading_len..without_trailing.len()];
+    let trailing = &line[without_trailing.len()..];
+
+    let mut placeholders = Vec::new();
+    let text = protect_escapes(body, &mut placeholders);
+    if text.trim().is_empty() {
+        return None;
+    }
+
+    Some(PreparedSegment {
+        id,
+        original: format!("{}\n", original_line),
+        prefix: leading.to_string(),
+        suffix: format!("{}\n", trailing),
+        model_text: text,
+        placeholders,
+        is_heading: false,
+    })
+}
+
+fn strip_trailing_line_continuation(text: &str) -> Option<&str> {
+    let before_c = text.strip_suffix('c')?;
+    let slash_count = before_c.chars().rev().take_while(|&ch| ch == '\\').count();
+    if slash_count % 2 == 1 {
+        Some(&before_c[..before_c.len() - 1])
+    } else {
+        None
+    }
+}
+
+fn parse_paragraph(lines: &[&str], original_lines: &[&str], id: usize) -> Option<PreparedSegment> {
     let first = *lines.first()?;
     let leading_len = first.len() - first.trim_start().len();
     let prefix = &first[..leading_len];
 
     let mut placeholders = Vec::new();
-    let mut text_parts = Vec::with_capacity(lines.len());
-    for line in lines {
+    let mut model_text = String::new();
+    let mut join_without_space = false;
+    for (index, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             return None;
         }
-        text_parts.push(protect_escapes(trimmed, &mut placeholders)?);
+        let (content, continues) = if index + 1 < lines.len() {
+            match strip_trailing_line_continuation(trimmed) {
+                Some(content) => (content, true),
+                None => (trimmed, false),
+            }
+        } else {
+            (trimmed, false)
+        };
+        let part = protect_escapes(content, &mut placeholders);
+        if !model_text.is_empty() && !join_without_space {
+            model_text.push(' ');
+        }
+        model_text.push_str(&part);
+        join_without_space = continues;
     }
-
-    let model_text = text_parts.join(" ");
     if model_text.trim().is_empty() {
         return None;
     }
 
     Some(PreparedSegment {
         id,
+        original: format!("{}\n", original_lines.join("\n")),
         prefix: prefix.to_string(),
         suffix: "\n".to_string(),
         model_text,
@@ -346,56 +570,82 @@ fn parse_paragraph(lines: &[&str], id: usize) -> Option<PreparedSegment> {
     })
 }
 
-fn protect_escapes(text: &str, placeholders: &mut Vec<String>) -> Option<String> {
-    if text.contains("[[") || text.contains("]]") {
-        return None;
-    }
-
+fn protect_escapes(text: &str, placeholders: &mut Vec<String>) -> String {
     let mut output = String::with_capacity(text.len());
     let mut index = 0;
 
     while index < text.len() {
         let rest = &text[index..];
-        let ch = rest.chars().next()?;
-        if ch != '\\' {
-            output.push(ch);
-            index += ch.len_utf8();
+        if rest.starts_with("[[") {
+            let placeholder_id = placeholders.len();
+            placeholders.push("[".to_string());
+            output.push_str(&format!("[[{}]]", placeholder_id));
+            index += 1;
+            continue;
+        }
+        if rest.starts_with("]]") {
+            let placeholder_id = placeholders.len();
+            placeholders.push("]".to_string());
+            output.push_str(&format!("[[{}]]", placeholder_id));
+            index += 1;
             continue;
         }
 
-        let length = escape_length(rest)?;
-        let placeholder_id = placeholders.len();
-        placeholders.push(rest[..length].to_string());
-        output.push_str(&format!("[[{}]]", placeholder_id));
-        index += length;
+        let ch = rest.chars().next().unwrap();
+        if ch == '\\' {
+            let length = escape_length(rest);
+            let placeholder_id = placeholders.len();
+            placeholders.push(rest[..length].to_string());
+            output.push_str(&format!("[[{}]]", placeholder_id));
+            index += length;
+            continue;
+        }
+
+        output.push(ch);
+        index += ch.len_utf8();
     }
 
-    Some(output)
+    output
 }
 
-fn escape_length(input: &str) -> Option<usize> {
+fn escape_length(input: &str) -> usize {
     let mut chars = input.char_indices();
-    let (_, slash) = chars.next()?;
+    let (_, slash) = chars.next().expect("escape starts with a character");
     if slash != '\\' {
-        return None;
+        return 0;
     }
-    let (code_index, code) = chars.next()?;
-    if code_index != 1 {
-        return None;
-    }
+    let Some((code_index, code)) = chars.next() else {
+        return input.len();
+    };
     let after = &input[code_index + code.len_utf8()..];
 
     let consumed_after = match code {
-        'f' => consume_escape_argument(after, false)?,
-        's' => consume_escape_argument(after, true)?,
-        '(' => consume_n_chars(after, 2)?,
-        '[' => after.find(']')? + 1,
-        '-' | 'e' | '&' | ' ' | '~' | '|' | '^' | '%' | ':' | '0' | 't' | 'a' | 'd' | 'u' | 'r'
-        | '.' | ',' | '/' | '\\' | '\'' | '`' => 0,
-        _ => return None,
+        'f' | '*' | 'm' | 'M' | 'F' | 'Y' | 'g' | 'k' => {
+            consume_escape_argument(after, false).unwrap_or(after.len())
+        }
+        's' | 'n' => consume_escape_argument(after, true).unwrap_or(after.len()),
+        'A' | 'b' | 'B' | 'C' | 'D' | 'h' | 'H' | 'l' | 'L' | 'N' | 'o' | 'R' | 'V' | 'v' | 'w'
+        | 'X' | 'Z' => consume_delimited_escape(after),
+        '(' => consume_n_chars(after, 2).unwrap_or(after.len()),
+        '[' => after
+            .find(']')
+            .map(|position| position + 1)
+            .unwrap_or(after.len()),
+        _ => 0,
     };
 
-    Some(code_index + code.len_utf8() + consumed_after)
+    code_index + code.len_utf8() + consumed_after
+}
+
+fn consume_delimited_escape(after: &str) -> usize {
+    let Some(delimiter) = after.chars().next() else {
+        return 0;
+    };
+    let delimiter_len = delimiter.len_utf8();
+    let rest = &after[delimiter_len..];
+    rest.find(delimiter)
+        .map(|position| delimiter_len + position + delimiter_len)
+        .unwrap_or(after.len())
 }
 
 fn consume_escape_argument(after: &str, allow_sign: bool) -> Option<usize> {
@@ -425,6 +675,17 @@ fn consume_n_chars(input: &str, count: usize) -> Option<usize> {
     Some(end)
 }
 
+fn parse_placeholder(rest: &str) -> Option<(usize, usize)> {
+    let after_open = rest.strip_prefix("[[")?;
+    let relative_end = after_open.find("]]")?;
+    let token = &after_open[..relative_end];
+    if token.is_empty() || !token.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let placeholder = token.parse::<usize>().ok()?;
+    Some((placeholder, 2 + relative_end + 2))
+}
+
 fn restore_placeholders(
     text: &str,
     placeholders: &[String],
@@ -436,20 +697,36 @@ fn restore_placeholders(
 
     while index < text.len() {
         let rest = &text[index..];
-        if let Some(after_open) = rest.strip_prefix("[[")
-            && let Some(relative_end) = after_open.find("]]")
-            && let Ok(placeholder) = after_open[..relative_end].parse::<usize>()
-        {
-            if placeholder >= placeholders.len() || used[placeholder] {
-                return Err(format!(
-                    "unexpected placeholder [[{}]] in translation segment {}",
-                    placeholder, segment_id
-                ));
+        if rest.starts_with("[[") {
+            if let Some((placeholder, consumed)) = parse_placeholder(rest) {
+                if placeholder >= placeholders.len() || used[placeholder] {
+                    return Err(format!(
+                        "unexpected placeholder [[{}]] in translation segment {}",
+                        placeholder, segment_id
+                    ));
+                }
+                used[placeholder] = true;
+                output.push_str(&placeholders[placeholder]);
+                index += consumed;
+                continue;
             }
-            used[placeholder] = true;
-            output.push_str(&placeholders[placeholder]);
-            index += 2 + relative_end + 2;
-            continue;
+            if rest[1..].starts_with("[[")
+                && let Some((placeholder, _)) = parse_placeholder(&rest[1..])
+            {
+                if placeholder >= placeholders.len() || used[placeholder] {
+                    return Err(format!(
+                        "unexpected placeholder [[{}]] in translation segment {}",
+                        placeholder, segment_id
+                    ));
+                }
+                output.push('[');
+                index += 1;
+                continue;
+            }
+            return Err(format!(
+                "malformed placeholder in translation segment {}",
+                segment_id
+            ));
         }
 
         let ch = rest.chars().next().unwrap();
