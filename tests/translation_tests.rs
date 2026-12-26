@@ -169,6 +169,26 @@ fn rejects_missing_or_broken_placeholders() {
 }
 
 #[test]
+fn restores_placeholders_after_literal_brackets() {
+    let document =
+        PreparedDocument::prepare(".SH SYNOPSIS\n\\fBbluetoothctl\\fP [\\-\\-options]\n").unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let segment = &request["segments"][1];
+    assert_eq!(
+        segment["text"],
+        "[[0]]bluetoothctl[[1]] [[[2]][[3]]options]"
+    );
+
+    let restored = document
+        .apply_response(
+            r#"{"translations":[{"id":0,"text":"简介"},{"id":1,"text":"[[0]]bluetoothctl[[1]] [[[2]][[3]]选项]"}]}"#,
+        )
+        .unwrap();
+    assert!(restored.contains("\\fBbluetoothctl\\fP [\\-\\-选项]\n"));
+}
+
+#[test]
 fn accepts_fenced_json_responses() {
     let document = PreparedDocument::prepare(".SH NAME\ntest\n").unwrap();
     let response = "```json\n{\"translations\":[{\"id\":0,\"text\":\"名称\"},{\"id\":1,\"text\":\"测试\"}]}\n```";

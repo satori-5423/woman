@@ -421,31 +421,29 @@ fn restore_placeholders(
     let mut used = vec![false; placeholders.len()];
     let mut index = 0;
 
-    while let Some(relative_start) = text[index..].find("[[") {
-        let start = index + relative_start;
-        output.push_str(&text[index..start]);
-        let after = &text[start + 2..];
-        let Some(relative_end) = after.find("]]") else {
-            return Err(format!(
-                "unclosed placeholder in translation segment {}",
-                segment_id
-            ));
-        };
-        let placeholder = after[..relative_end]
-            .parse::<usize>()
-            .map_err(|_| format!("invalid placeholder in translation segment {}", segment_id))?;
-        if placeholder >= placeholders.len() || used[placeholder] {
-            return Err(format!(
-                "unexpected placeholder [[{}]] in translation segment {}",
-                placeholder, segment_id
-            ));
+    while index < text.len() {
+        let rest = &text[index..];
+        if let Some(after_open) = rest.strip_prefix("[[")
+            && let Some(relative_end) = after_open.find("]]")
+            && let Ok(placeholder) = after_open[..relative_end].parse::<usize>()
+        {
+            if placeholder >= placeholders.len() || used[placeholder] {
+                return Err(format!(
+                    "unexpected placeholder [[{}]] in translation segment {}",
+                    placeholder, segment_id
+                ));
+            }
+            used[placeholder] = true;
+            output.push_str(&placeholders[placeholder]);
+            index += 2 + relative_end + 2;
+            continue;
         }
-        used[placeholder] = true;
-        output.push_str(&placeholders[placeholder]);
-        index = start + 2 + relative_end + 2;
+
+        let ch = rest.chars().next().unwrap();
+        output.push(ch);
+        index += ch.len_utf8();
     }
 
-    output.push_str(&text[index..]);
     if used.iter().any(|used| !*used) {
         return Err(format!(
             "missing placeholder in translation segment {}",
