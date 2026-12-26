@@ -111,7 +111,7 @@ fn run(args: &[String]) -> Result<i32, String> {
             if runtime.is_none() {
                 let provider = models::resolve_provider(&cfg.provider)?;
                 let api_url = models::resolve_api_url(provider, &cfg.api_url);
-                let api_key = models::resolve_api_key(provider, &cfg.api_key)?;
+                let api_key = models::resolve_api_key(provider)?;
                 runtime = Some((provider, api_url, api_key));
             }
             let (provider, api_url, api_key) = runtime

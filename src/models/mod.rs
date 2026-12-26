@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::Config;
+use crate::secrets;
 
 pub mod deepseek;
 pub mod ollama;
@@ -116,11 +117,15 @@ pub fn resolve_api_url(provider: &dyn ModelProvider, configured_url: &str) -> St
     }
 }
 
-pub fn resolve_api_key(
-    provider: &dyn ModelProvider,
-    configured_key: &str,
-) -> Result<String, String> {
-    provider.resolve_api_key(configured_key)
+pub fn resolve_api_key(provider: &dyn ModelProvider) -> Result<String, String> {
+    match secrets::get_api_key(provider.id()) {
+        Ok(Some(api_key)) => provider.resolve_api_key(&api_key),
+        Ok(None) => provider.resolve_api_key(""),
+        Err(error) => match provider.resolve_api_key("") {
+            Ok(api_key) => Ok(api_key),
+            Err(_) => Err(error),
+        },
+    }
 }
 
 pub fn chat_completions_url(api_url: &str) -> String {
@@ -241,10 +246,10 @@ mod tests {
         let ollama = resolve_provider("ollama").unwrap();
         let opencode = resolve_provider("opencode").unwrap();
 
-        assert_eq!(resolve_api_key(openai, "configured").unwrap(), "configured");
-        assert_eq!(resolve_api_key(ollama, "").unwrap(), "");
-        assert_eq!(resolve_api_key(opencode, "").unwrap(), "");
-        assert!(resolve_api_key(openai, "").is_err());
-        assert!(resolve_api_key(deepseek, "").is_err());
+        assert_eq!(openai.resolve_api_key("configured").unwrap(), "configured");
+        assert_eq!(ollama.resolve_api_key("").unwrap(), "");
+        assert_eq!(opencode.resolve_api_key("").unwrap(), "");
+        assert!(openai.resolve_api_key("").is_err());
+        assert!(deepseek.resolve_api_key("").is_err());
     }
 }

@@ -1,6 +1,9 @@
+use std::io::Read;
 use woman::cache;
+
 use woman::config::{self, DEFAULT_OLLAMA_CONTEXT, ReasoningEffort, ThinkingMode};
 use woman::models::{self, Transport};
+use woman::secrets;
 
 pub fn handle(args: &[String]) -> Result<(), String> {
     let subcommand = args.get(2).map(|s| s.as_str()).unwrap_or("help");
@@ -26,7 +29,7 @@ fn cmd_list_models() -> Result<(), String> {
     let cfg = config::Config::load();
     let provider = models::resolve_provider(&cfg.provider)?;
     let api_url = models::resolve_api_url(provider, &cfg.api_url);
-    let api_key = models::resolve_api_key(provider, &cfg.api_key)?;
+    let api_key = models::resolve_api_key(provider)?;
 
     if provider.transport() == Transport::OpenCodeCli {
         eprintln!("[woman] Fetching available models from OpenCode CLI...");
@@ -76,10 +79,15 @@ fn cmd_show_config() -> Result<(), String> {
             println!("  (custom override)");
         }
     }
-    if let Some(hint) = provider.credential_hint(&cfg.api_key) {
+    let stored_key = secrets::get_api_key(provider.id()).unwrap_or_else(|error| {
+        eprintln!("[woman] warning: {}", error);
+        None
+    });
+    let configured_key = stored_key.as_deref().unwrap_or("");
+    if let Some(hint) = provider.credential_hint(configured_key) {
         println!("API Key:      {}", hint);
     } else {
-        println!("API Key:      {}", mask_api_key(&cfg.api_key));
+        println!("API Key:      {}", mask_api_key(configured_key));
     }
     if provider.supports_thinking() {
         println!("Thinking:     {}", cfg.thinking.as_str());
@@ -101,7 +109,6 @@ fn cmd_set_provider(args: &[String]) -> Result<(), String> {
     if cfg.provider != provider.id() {
         cfg.provider = provider.id().to_string();
         cfg.active_model.clear();
-        cfg.api_key.clear();
         cfg.api_url.clear();
         cfg.thinking = ThinkingMode::default();
         cfg.reasoning_effort = ReasoningEffort::default();
@@ -123,18 +130,43 @@ fn cmd_set_model(args: &[String]) -> Result<(), String> {
 }
 
 fn cmd_set_key(args: &[String]) -> Result<(), String> {
-    let value = required_value(args, "API key", "woman model set-key <api_key>")?;
-    let mut cfg = config::Config::load();
-    cfg.api_key = value.to_string();
-    save(&cfg)?;
-    println!("API key updated successfully.");
+    let cfg = config::Config::load();
+    let provider = models::resolve_provider(&cfg.provider)?;
+    let value = read_api_key(args)?;
+    secrets::set_api_key(provider.id(), &value)
+        .map_err(|error| format!("Error storing API key: {}", error))?;
+    println!("API key stored in system keyring.");
     Ok(())
 }
 
+fn read_api_key(args: &[String]) -> Result<String, String> {
+    if let Some(value) = args.get(3) {
+        if value.trim().is_empty() {
+            return Err("Error: API key cannot be empty.".to_string());
+        }
+        eprintln!(
+            "[woman] warning: passing the API key as an argument exposes it in shell history; pipe it on stdin instead."
+        );
+        return Ok(value.clone());
+    }
+
+    let mut input = String::new();
+    std::io::stdin()
+        .read_to_string(&mut input)
+        .map_err(|error| format!("Error reading API key from stdin: {}", error))?;
+    let key = input.trim();
+    if key.is_empty() {
+        Err("Error: no API key provided on stdin.".to_string())
+    } else {
+        Ok(key.to_string())
+    }
+}
+
 fn cmd_clear_key() -> Result<(), String> {
-    let mut cfg = config::Config::load();
-    cfg.api_key.clear();
-    save(&cfg)?;
+    let cfg = config::Config::load();
+    let provider = models::resolve_provider(&cfg.provider)?;
+    secrets::clear_api_key(provider.id())
+        .map_err(|error| format!("Error clearing API key: {}", error))?;
     println!("API key cleared.");
     Ok(())
 }
@@ -241,7 +273,7 @@ fn print_model_help() {
     println!("  woman model show                  Show current configuration");
     println!("  woman model set-provider <name>   Set provider: {providers}");
     println!("  woman model set-model <name>      Set the active model name");
-    println!("  woman model set-key <key>         Set the API key");
+    println!("  woman model set-key [key]         Store the API key (reads stdin if omitted)");
     println!("  woman model clear-key             Remove the stored API key");
     println!("  woman model set-url <url>         Set the API base URL");
     println!("  woman model set-thinking <mode>   Set DeepSeek thinking: enabled|disabled");

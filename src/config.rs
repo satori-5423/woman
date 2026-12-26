@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::paths;
+use crate::secrets;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -74,7 +75,6 @@ pub struct Config {
     #[serde(default = "default_provider")]
     pub provider: String,
     pub active_model: String,
-    pub api_key: String,
     pub api_url: String,
     /// DeepSeek-specific thinking mode.
     #[serde(default)]
@@ -100,7 +100,6 @@ impl Default for Config {
         Self {
             provider: default_provider(),
             active_model: String::new(),
-            api_key: String::new(),
             api_url: String::new(),
             thinking: ThinkingMode::default(),
             reasoning_effort: ReasoningEffort::default(),
@@ -140,7 +139,24 @@ impl Config {
             }
         };
 
-        match serde_json::from_str::<Config>(&content) {
+        let value: serde_json::Value = match serde_json::from_str(&content) {
+            Ok(value) => value,
+            Err(error) => {
+                eprintln!(
+                    "[woman] Warning: config {} is invalid: {}",
+                    path.display(),
+                    error
+                );
+                return default_config;
+            }
+        };
+        let legacy_key = value
+            .get("api_key")
+            .and_then(|key| key.as_str())
+            .filter(|key| !key.is_empty())
+            .map(str::to_string);
+
+        let config: Config = match serde_json::from_value(value) {
             Ok(config) => config,
             Err(error) => {
                 eprintln!(
@@ -148,13 +164,32 @@ impl Config {
                     path.display(),
                     error
                 );
-                default_config
+                return default_config;
+            }
+        };
+
+        if let Some(legacy_key) = legacy_key {
+            match secrets::set_api_key(&config.provider, &legacy_key) {
+                Ok(()) => match config.save_to(&path) {
+                    Ok(()) => eprintln!("[woman] API key moved to system keyring."),
+                    Err(error) => eprintln!(
+                        "[woman] Warning: API key stored in system keyring, but could not remove it from {}: {}",
+                        path.display(),
+                        error
+                    ),
+                },
+                Err(error) => eprintln!(
+                    "[woman] Warning: could not move the plaintext API key from {} to the system keyring: {}. Use `woman model set-key` to store it again.",
+                    path.display(),
+                    error
+                ),
             }
         }
+
+        config
     }
 
-    /// Write atomically and restrict permissions to the owner because the file
-    /// contains the API key.
+    /// Write atomically with owner-only permissions.
     pub fn save(&self) -> Result<(), String> {
         self.save_to(&get_config_path()?)
     }
@@ -243,7 +278,6 @@ mod tests {
         let cfg = Config {
             provider: "deepseek".to_string(),
             active_model: "test-model".to_string(),
-            api_key: "k".to_string(),
             api_url: "https://example.invalid/v1".to_string(),
             thinking: ThinkingMode::Enabled,
             reasoning_effort: ReasoningEffort::High,
@@ -257,7 +291,7 @@ mod tests {
     #[test]
     fn test_loads_existing_config_without_provider() {
         let cfg: Config = serde_json::from_str(
-            r#"{"active_model":"test-model","api_key":"k","api_url":"","thinking":"enabled","reasoning_effort":"high"}"#,
+            r#"{"active_model":"test-model","api_url":"","thinking":"enabled","reasoning_effort":"high"}"#,
         )
         .unwrap();
         assert_eq!(cfg.provider, "openai");
@@ -268,8 +302,7 @@ mod tests {
     #[test]
     fn test_defaults_for_missing_optional_fields() {
         let cfg: Config =
-            serde_json::from_str(r#"{"active_model":"test-model","api_key":"k","api_url":""}"#)
-                .unwrap();
+            serde_json::from_str(r#"{"active_model":"test-model","api_url":""}"#).unwrap();
         assert_eq!(cfg.provider, "openai");
         assert_eq!(cfg.thinking, ThinkingMode::Disabled);
         assert_eq!(cfg.reasoning_effort, ReasoningEffort::Low);
@@ -301,7 +334,6 @@ mod tests {
         let cfg = Config {
             provider: "ollama".to_string(),
             active_model: "test-model".to_string(),
-            api_key: String::new(),
             api_url: "http://127.0.0.1:11434/v1".to_string(),
             thinking: ThinkingMode::Disabled,
             reasoning_effort: ReasoningEffort::Low,

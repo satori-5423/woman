@@ -9,4 +9,5 @@ pub mod manpage;
 pub mod models;
 pub mod paths;
 pub mod prompts;
+pub mod secrets;
 pub mod translator;

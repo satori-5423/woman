@@ -75,7 +75,6 @@ fn mock_translation(
     let mut config = Config {
         provider: provider.to_string(),
         active_model: "test-model".to_string(),
-        api_key: api_key.to_string(),
         api_url: api_url.clone(),
         ..Config::default()
     };

@@ -1,16 +1,91 @@
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use woman::config::{Config, ReasoningEffort, ThinkingMode};
 
+fn prepare_secret_tool(root: &Path) -> (PathBuf, PathBuf) {
+    let secret_dir = root.join("secrets");
+    fs::create_dir_all(&secret_dir).unwrap();
+    let tool = root.join("secret-tool");
+    fs::write(
+        &tool,
+        r#"#!/bin/sh
+case "$1" in
+  store)
+    for last; do :; done
+    cat > "$WOMAN_SECRET_TEST_DIR/$last"
+    ;;
+  lookup)
+    for last; do :; done
+    file="$WOMAN_SECRET_TEST_DIR/$last"
+    if [ -f "$file" ]; then cat "$file"; else exit 1; fi
+    ;;
+  clear)
+    for last; do :; done
+    file="$WOMAN_SECRET_TEST_DIR/$last"
+    if [ -f "$file" ]; then rm "$file"; else exit 1; fi
+    ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    let mut permissions = fs::metadata(&tool).unwrap().permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(&tool, permissions).unwrap();
+    (tool, secret_dir)
+}
+
 fn run(root: &Path, args: &[&str]) -> Output {
+    let (secret_tool, secret_dir) = prepare_secret_tool(root);
     Command::new(env!("CARGO_BIN_EXE_woman"))
         .args(args)
         .env("XDG_DATA_HOME", root.join("data"))
         .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("WOMAN_SECRET_TOOL", secret_tool)
+        .env("WOMAN_SECRET_TEST_DIR", secret_dir)
         .output()
         .unwrap()
+}
+
+fn run_with_stdin(root: &Path, args: &[&str], input: &str) -> Output {
+    let (secret_tool, secret_dir) = prepare_secret_tool(root);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_woman"))
+        .args(args)
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("WOMAN_SECRET_TOOL", secret_tool)
+        .env("WOMAN_SECRET_TEST_DIR", secret_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn set_key_reads_from_stdin() {
+    let root = temp_dir("stdin-key");
+    let _ = fs::remove_dir_all(&root);
+
+    let output = run_with_stdin(&root, &["model", "set-key"], "piped-secret\n");
+    assert!(output.status.success());
+    assert_eq!(
+        fs::read_to_string(root.join("secrets/openai")).unwrap(),
+        "piped-secret"
+    );
+
+    fs::remove_dir_all(&root).unwrap();
 }
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -46,6 +121,12 @@ fn model_commands_persist_settings() {
     assert!(stdout.contains("(custom override)"));
     assert!(stdout.contains("Thinking:     enabled"));
     assert!(stdout.contains("Effort:       high"));
+
+    assert!(stdout.contains("API Key:      secr"));
+    assert_eq!(
+        fs::read_to_string(root.join("secrets/deepseek")).unwrap(),
+        "secret-key"
+    );
 
     let config_path = root.join("config/woman/config.json");
     let saved: Config = serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
@@ -116,12 +197,12 @@ fn clear_key_removes_stored_key() {
     let _ = fs::remove_dir_all(&root);
 
     assert!(run(&root, &["model", "set-key", "secret"]).status.success());
+    assert!(root.join("secrets/openai").exists());
     assert!(run(&root, &["model", "clear-key"]).status.success());
+    assert!(!root.join("secrets/openai").exists());
 
-    let saved: Config =
-        serde_json::from_str(&fs::read_to_string(root.join("config/woman/config.json")).unwrap())
-            .unwrap();
-    assert!(saved.api_key.is_empty());
+    let show = run(&root, &["model", "show"]);
+    assert!(String::from_utf8_lossy(&show.stdout).contains("API Key:      <not set>"));
 
     fs::remove_dir_all(&root).unwrap();
 }
@@ -170,6 +251,40 @@ fn creates_config_and_ignores_legacy_location() {
     let config_path = root.join("config/woman/config.json");
     let created: Config = serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
     assert_eq!(created, Config::default());
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn migrates_plaintext_api_key_to_keyring() {
+    let root = temp_dir("migrate-key");
+    let _ = fs::remove_dir_all(&root);
+
+    let config_path = root.join("config/woman/config.json");
+    fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+    fs::write(
+        &config_path,
+        r#"{
+  "provider": "deepseek",
+  "active_model": "deepseek-flash",
+  "api_key": "legacy-secret",
+  "api_url": ""
+}"#,
+    )
+    .unwrap();
+
+    let show = run(&root, &["model", "show"]);
+    assert!(show.status.success());
+    let stdout = String::from_utf8_lossy(&show.stdout);
+    assert!(stdout.contains("API Key:      lega••••••••cret"));
+    assert_eq!(
+        fs::read_to_string(root.join("secrets/deepseek")).unwrap(),
+        "legacy-secret"
+    );
+
+    let rewritten = fs::read_to_string(&config_path).unwrap();
+    assert!(!rewritten.contains("legacy-secret"));
+    assert!(!rewritten.contains("\"api_key\""));
 
     fs::remove_dir_all(&root).unwrap();
 }
