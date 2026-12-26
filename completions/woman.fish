@@ -36,7 +36,7 @@ function __woman_model_subcommand
     end
 
     switch $tokens[$subcommand_index]
-        case list show set-provider set-model set-key clear-key set-url set-thinking set-effort
+        case list show set-provider set-model set-key clear-key set-url set-thinking set-effort set-context
             echo $tokens[$subcommand_index]
             return 0
     end
@@ -110,6 +110,7 @@ complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-url      -d 'Set the API base URL'
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-thinking -d 'Set DeepSeek thinking mode'
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-effort   -d 'Set DeepSeek reasoning effort'
+complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-context  -d 'Set Ollama context length'
 
 complete -c woman -n '__woman_in_model_mode; and __woman_model_subcommand_is set-provider; and __woman_model_no_args' -a 'openai deepseek ollama opencode-go opencode' -d 'API provider'
 complete -c woman -n '__woman_in_model_mode; and __woman_model_subcommand_is set-thinking; and __woman_model_no_args' -a 'enabled disabled' -d 'Thinking mode'

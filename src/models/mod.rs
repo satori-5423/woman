@@ -15,6 +15,7 @@ pub const USER_AGENT: &str = concat!("woman/", env!("CARGO_PKG_VERSION"));
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transport {
     Http,
+    Ollama,
     OpenCodeCli,
 }
 

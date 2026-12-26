@@ -65,6 +65,8 @@ impl FromStr for ReasoningEffort {
     }
 }
 
+pub const DEFAULT_OLLAMA_CONTEXT: u32 = 16_384;
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     #[serde(default = "default_provider")]
@@ -78,10 +80,17 @@ pub struct Config {
     /// DeepSeek-specific reasoning effort, used only when thinking is enabled.
     #[serde(default)]
     pub reasoning_effort: ReasoningEffort,
+    /// Ollama context window size.
+    #[serde(default = "default_ollama_context")]
+    pub ollama_context: u32,
 }
 
 fn default_provider() -> String {
     "openai".to_string()
+}
+
+fn default_ollama_context() -> u32 {
+    DEFAULT_OLLAMA_CONTEXT
 }
 
 impl Default for Config {
@@ -93,6 +102,7 @@ impl Default for Config {
             api_url: String::new(),
             thinking: ThinkingMode::default(),
             reasoning_effort: ReasoningEffort::default(),
+            ollama_context: default_ollama_context(),
         }
     }
 }
@@ -243,6 +253,7 @@ mod tests {
             api_url: "https://example.invalid/v1".to_string(),
             thinking: ThinkingMode::Enabled,
             reasoning_effort: ReasoningEffort::High,
+            ..Config::default()
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let back: Config = serde_json::from_str(&json).unwrap();
@@ -268,6 +279,7 @@ mod tests {
         assert_eq!(cfg.provider, "openai");
         assert_eq!(cfg.thinking, ThinkingMode::Disabled);
         assert_eq!(cfg.reasoning_effort, ReasoningEffort::Low);
+        assert_eq!(cfg.ollama_context, DEFAULT_OLLAMA_CONTEXT);
     }
 
     #[test]
@@ -299,6 +311,7 @@ mod tests {
             api_url: "http://127.0.0.1:11434/v1".to_string(),
             thinking: ThinkingMode::Disabled,
             reasoning_effort: ReasoningEffort::Low,
+            ollama_context: 8192,
         };
         cfg.save_to(&path).unwrap();
 

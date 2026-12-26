@@ -1,4 +1,4 @@
-use woman::config::{self, ReasoningEffort, ThinkingMode};
+use woman::config::{self, DEFAULT_OLLAMA_CONTEXT, ReasoningEffort, ThinkingMode};
 use woman::models::{self, Transport};
 
 pub fn handle(args: &[String]) -> Result<(), String> {
@@ -13,6 +13,7 @@ pub fn handle(args: &[String]) -> Result<(), String> {
         "set-url" => cmd_set_url(args),
         "set-thinking" => cmd_set_thinking(args),
         "set-effort" => cmd_set_effort(args),
+        "set-context" => cmd_set_context(args),
         _ => {
             print_model_help();
             Ok(())
@@ -80,6 +81,9 @@ fn cmd_show_config() -> Result<(), String> {
             println!("Effort:       {}", cfg.reasoning_effort.as_str());
         }
     }
+    if provider.id() == "ollama" {
+        println!("Ollama Context: {}", cfg.ollama_context);
+    }
     Ok(())
 }
 
@@ -95,6 +99,7 @@ fn cmd_set_provider(args: &[String]) -> Result<(), String> {
         cfg.api_url.clear();
         cfg.thinking = ThinkingMode::default();
         cfg.reasoning_effort = ReasoningEffort::default();
+        cfg.ollama_context = DEFAULT_OLLAMA_CONTEXT;
     }
 
     save(&cfg)?;
@@ -171,6 +176,28 @@ fn cmd_set_effort(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_set_context(args: &[String]) -> Result<(), String> {
+    let value = required_value(args, "context length", "woman model set-context <tokens>")?;
+    let context: u32 = value
+        .parse()
+        .map_err(|_| "Error: context length must be a positive integer.".to_string())?;
+    if context < 1024 {
+        return Err("Error: context length must be at least 1024.".to_string());
+    }
+
+    let mut cfg = config::Config::load();
+    let provider = models::resolve_provider(&cfg.provider)?;
+    if provider.id() != "ollama" {
+        return Err(
+            "Error: context settings are only supported by the Ollama provider.".to_string(),
+        );
+    }
+    cfg.ollama_context = context;
+    save(&cfg)?;
+    println!("Ollama context set to: {}", cfg.ollama_context);
+    Ok(())
+}
+
 fn require_thinking_support(cfg: &config::Config) -> Result<(), String> {
     let provider = models::resolve_provider(&cfg.provider)?;
     if provider.supports_thinking() {
@@ -213,6 +240,7 @@ fn print_model_help() {
     println!("  woman model set-url <url>         Set the API base URL");
     println!("  woman model set-thinking <mode>   Set DeepSeek thinking: enabled|disabled");
     println!("  woman model set-effort <level>    Set DeepSeek reasoning effort: low|high|max");
+    println!("  woman model set-context <tokens>  Set Ollama context length");
 }
 
 fn mask_api_key(key: &str) -> String {

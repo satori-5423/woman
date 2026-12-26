@@ -142,15 +142,51 @@ fn adds_deepseek_options_only_for_deepseek_provider() {
 }
 
 #[test]
-fn omits_authorization_for_keyless_ollama() {
-    mock_translation(
-        "ollama",
-        "",
-        |_| {},
-        |headers, _| {
-            assert!(!headers.to_ascii_lowercase().contains("authorization:"));
-        },
-    );
+fn uses_native_ollama_chat_with_context() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let request = read_request(&mut stream);
+        let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+        let headers = headers.to_ascii_lowercase();
+        assert!(headers.starts_with("post /api/chat http/1.1"));
+        assert!(!headers.contains("authorization:"));
+
+        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(body["model"], "test-model");
+        assert_eq!(body["stream"], false);
+        assert_eq!(body["think"], false);
+        assert_eq!(body["options"]["num_ctx"], 32768);
+        assert_eq!(body["options"]["temperature"], 0.0);
+
+        let response = r#"{"message":{"role":"assistant","content":"你好世界"},"done":true}"#;
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            response.len(),
+            response
+        )
+        .unwrap();
+        stream.flush().unwrap();
+    });
+
+    let api_url = format!("http://{}/v1", address);
+    let config = Config {
+        provider: "ollama".to_string(),
+        active_model: "test-model".to_string(),
+        api_url: api_url.clone(),
+        ollama_context: 32768,
+        ..Config::default()
+    };
+    let translated =
+        models::ollama::translate(&config, "zh_CN.UTF-8", ".TH TEST 1\n", &api_url, "").unwrap();
+    assert_eq!(translated, "你好世界");
+    server.join().unwrap();
 }
 
 #[test]

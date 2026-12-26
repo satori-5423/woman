@@ -72,10 +72,13 @@ fn show_uses_provider_default_urls() {
 
     let output = run(&root, &["model", "set-provider", "ollama"]);
     assert!(output.status.success());
+    let output = run(&root, &["model", "set-context", "32768"]);
+    assert!(output.status.success());
     let show = run(&root, &["model", "show"]);
     let stdout = String::from_utf8_lossy(&show.stdout);
     assert!(stdout.contains("Provider:     ollama"));
     assert!(stdout.contains("API URL:      http://127.0.0.1:11434/v1"));
+    assert!(stdout.contains("Ollama Context: 32768"));
 
     fs::remove_dir_all(&root).unwrap();
 }

@@ -135,6 +135,10 @@ fn run(args: &[String]) -> Result<i32, String> {
                     api_url,
                     api_key,
                 ),
+                Transport::Ollama => {
+                    models::ollama::translate(&cfg, &locale, &raw_content, api_url, api_key)
+                        .map(|content| formatting::finalize_roff(&content))
+                }
                 Transport::OpenCodeCli => models::opencode::translate(&cfg, &locale, &raw_content)
                     .map(|content| formatting::finalize_roff(&content)),
             }
