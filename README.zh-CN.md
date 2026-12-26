@@ -76,9 +76,6 @@ woman model set-model <model-name>
 # 将 API 密钥保存到系统密钥环（从标准输入读取）
 printf '%s' "$API_KEY" | woman model set-key
 
-# 可选：清除已保存的 API 密钥
-woman model clear-key
-
 # 可选：覆盖提供商的默认 API 基础 URL
 woman model set-url https://your-api.example/v1
 ```

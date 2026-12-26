@@ -76,9 +76,6 @@ woman model set-model <model-name>
 # Store the API key in the system keyring (read from stdin)
 printf '%s' "$API_KEY" | woman model set-key
 
-# Optional: remove the stored API key
-woman model clear-key
-
 # Optional: override the provider's default API base URL
 woman model set-url https://your-api.example/v1
 ```

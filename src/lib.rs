@@ -1,6 +1,7 @@
 //! Core types for the `woman` binary and its integration tests.
 
 pub mod cache;
+pub mod cli;
 pub mod config;
 pub mod man;
 pub mod models;

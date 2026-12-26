@@ -36,7 +36,7 @@ function __woman_model_subcommand
     end
 
     switch $tokens[$subcommand_index]
-        case list show set-provider set-model set-key clear-key set-url set-thinking set-effort set-context
+        case list show set-provider set-model set-key set-url set-thinking set-effort set-context
             echo $tokens[$subcommand_index]
             return 0
     end
@@ -123,7 +123,6 @@ complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-provider -d 'Set the API provider'
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-model    -d 'Set the active model name'
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-key      -d 'Set the API key'
-complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a clear-key    -d 'Remove the stored API key'
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-url      -d 'Set the API base URL'
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-thinking -d 'Set DeepSeek thinking mode'
 complete -c woman -n '__woman_in_model_mode; and __woman_no_model_subcommand' -a set-effort   -d 'Set DeepSeek reasoning effort'

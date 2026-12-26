@@ -192,13 +192,13 @@ fn changing_provider_clears_connection_settings() {
 }
 
 #[test]
-fn clear_key_removes_stored_key() {
+fn empty_key_removes_stored_key() {
     let root = temp_dir("clear-key");
     let _ = fs::remove_dir_all(&root);
 
     assert!(run(&root, &["model", "set-key", "secret"]).status.success());
     assert!(root.join("secrets/openai").exists());
-    assert!(run(&root, &["model", "clear-key"]).status.success());
+    assert!(run(&root, &["model", "set-key", ""]).status.success());
     assert!(!root.join("secrets/openai").exists());
 
     let show = run(&root, &["model", "show"]);
@@ -236,7 +236,7 @@ fn validates_extra_arguments_and_unknown_subcommands() {
     let show = run(&root, &["model", "show"]);
     assert!(String::from_utf8_lossy(&show.stdout).contains("Active Model: first"));
 
-    let output = run(&root, &["model", "clear-key", "extra"]);
+    let output = run(&root, &["model", "show", "extra"]);
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("ignoring extra arguments: extra"));
 
