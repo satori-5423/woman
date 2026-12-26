@@ -41,6 +41,10 @@ fn is_th_line(line: &str) -> bool {
     is_macro_with_boundary(line.trim(), ".TH")
 }
 
+fn contains_unbreakable_roff_escape(line: &str) -> bool {
+    line.contains("\\X")
+}
+
 fn is_cjk_break_char(c: char) -> bool {
     matches!(
         c,
@@ -111,7 +115,7 @@ pub fn break_long_cjk_lines(roff: &str) -> String {
 
     for line in roff.lines() {
         let trimmed = line.trim();
-        if trimmed.is_empty() || is_control_line(line) {
+        if trimmed.is_empty() || is_control_line(line) || contains_unbreakable_roff_escape(line) {
             result.push_str(line);
             result.push('\n');
             continue;

@@ -145,6 +145,14 @@ mod break_long_cjk_lines {
     }
 
     #[test]
+    fn preserves_quoted_roff_escapes() {
+        let tag = "\\X'tty: link https://www.gnu.org/software/coreutils/manual/coreutils.html#ls-a'\\fB\\-a, \\-\\-all\\fP\\X'tty: link'";
+        let input = format!(".TH FD 1\n.TP\n{tag}\ndo not ignore entries\n");
+        let result = break_long_cjk_lines(&input);
+        assert!(result.contains(&format!("{tag}\n")), "result:\n{result}");
+    }
+
+    #[test]
     fn breaks_long_cjk_line() {
         let input = ".TH FD 1\n.SH DESCRIPTION\n.P\n这是一个非常长的中文句子，它包含了逗号和句号。用来测试断行功能是否正常工作。\n";
         let result = break_long_cjk_lines(input);
