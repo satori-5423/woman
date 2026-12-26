@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use common::temp_dir;
-use woman::cache::translations::{cache_path, read, write};
+use woman::cache::translations::{cache_path, path_for, read, write};
 
 #[test]
 fn cache_path_preserves_absolute_directory_and_drops_gzip_suffix() {
@@ -33,4 +33,25 @@ fn writes_and_reads_cache_without_leaving_temporary_file() {
     assert_eq!(entries.len(), 1);
 
     fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn rejects_unsafe_locale_cache_components() {
+    let original = Path::new("/usr/share/man/man1/wph.1.gz");
+    for locale in [
+        "",
+        ".",
+        "..",
+        "../../escaped",
+        "/tmp/escaped",
+        "zh_CN/../../escaped",
+        "zh_CN\\..\\escaped",
+        "zh_CN\0escaped",
+    ] {
+        let error = path_for(original, locale).unwrap_err();
+        assert!(
+            error.contains("Invalid locale"),
+            "locale: {locale:?}, error: {error}"
+        );
+    }
 }

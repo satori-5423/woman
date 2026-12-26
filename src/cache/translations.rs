@@ -4,6 +4,10 @@ use crate::system::{files, paths};
 
 // Return the cache path for an original man page under the given locale.
 pub fn path_for(original_path: &Path, locale: &str) -> Result<PathBuf, String> {
+    if locale.is_empty() || matches!(locale, "." | "..") || locale.contains(['/', '\\', '\0']) {
+        return Err("Invalid locale for translation cache path.".to_string());
+    }
+
     let translations_dir = paths::data_dir()?.join("translations").join(locale);
     Ok(cache_path(&translations_dir, original_path))
 }
