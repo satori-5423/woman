@@ -27,7 +27,11 @@ pub(super) fn set_model(args: &[String]) -> Result<(), String> {
     let mut cfg = config::Config::load();
     cfg.active_model = value.to_string();
     save(&cfg)?;
-    println!("Model updated to: {}", cfg.active_model);
+    if cfg.active_model.is_empty() {
+        println!("Model cleared.");
+    } else {
+        println!("Model updated to: {}", cfg.active_model);
+    }
     Ok(())
 }
 
@@ -36,7 +40,11 @@ pub(super) fn set_url(args: &[String]) -> Result<(), String> {
     let mut cfg = config::Config::load();
     cfg.api_url = value.to_string();
     save(&cfg)?;
-    println!("API URL updated to: {}", cfg.api_url);
+    if cfg.api_url.is_empty() {
+        println!("API URL reset to provider default.");
+    } else {
+        println!("API URL updated to: {}", cfg.api_url);
+    }
     Ok(())
 }
 
