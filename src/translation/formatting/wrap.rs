@@ -21,10 +21,10 @@ struct Unit<'a> {
 }
 
 fn cjk_continuation(text: &str, next: &str) -> bool {
-    let Some(last) = text.chars().next_back() else {
+    let Some(last) = last_visible_char(text) else {
         return false;
     };
-    let Some(first) = next.trim_start().chars().next() else {
+    let Some(first) = first_visible_char(next) else {
         return false;
     };
     is_cjk_break_char(last) || (is_cjk_char(last) && is_cjk_char(first))
@@ -162,6 +162,25 @@ fn tokenize_line(line: &str) -> Vec<Unit<'_>> {
     }
 
     units
+}
+
+fn unit_visible_char(unit: &Unit<'_>) -> Option<char> {
+    unit.text.chars().next()
+}
+
+fn last_visible_char(text: &str) -> Option<char> {
+    tokenize_line(text.trim_end())
+        .into_iter()
+        .rev()
+        .find(|unit| unit.width > 0)
+        .and_then(|unit| unit_visible_char(&unit))
+}
+
+fn first_visible_char(text: &str) -> Option<char> {
+    tokenize_line(text.trim_start())
+        .into_iter()
+        .find(|unit| unit.width > 0)
+        .and_then(|unit| unit_visible_char(&unit))
 }
 
 fn line_width(line: &str) -> usize {

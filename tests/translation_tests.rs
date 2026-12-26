@@ -45,6 +45,18 @@ fn rejects_invalid_sse_json() {
 }
 
 #[test]
+fn rejects_non_json_non_sse_response() {
+    for body in [&b"not json at all"[..], b"<html>bad gateway</html>", b""] {
+        let error = extract_translation(body).unwrap_err();
+        assert!(
+            error.contains("Failed to parse API response"),
+            "body: {:?}, error: {error}",
+            String::from_utf8_lossy(body)
+        );
+    }
+}
+
+#[test]
 fn extracts_and_reassembles_roff_document() {
     let source = ".TH TEST 1\n\
 .SH NAME\n\
@@ -194,6 +206,61 @@ fn accepts_fenced_json_responses() {
     let response = "```json\n{\"translations\":[{\"id\":0,\"text\":\"名称\"},{\"id\":1,\"text\":\"测试\"}]}\n```";
     let restored = document.apply_response(response).unwrap();
     assert!(restored.contains(".SH 名称\n测试\n"));
+}
+
+#[test]
+fn rejects_model_generated_roff_escapes() {
+    let document = PreparedDocument::prepare(".SH NAME\ntest\n").unwrap();
+    let response = json!({
+        "translations": [
+            {"id": 0, "text": "名称"},
+            {"id": 1, "text": "测试\\fB伪造"}
+        ]
+    });
+    let error = document.apply_response(&response.to_string()).unwrap_err();
+    assert!(error.contains("unexpected roff escape"), "error: {error}");
+}
+
+#[test]
+fn neutralizes_newlines_in_model_translations() {
+    let document = PreparedDocument::prepare(".SH NAME\nplain\n").unwrap();
+    let response = json!({
+        "translations": [
+            {"id": 0, "text": "名称\n.SH INJECTED"},
+            {"id": 1, "text": "开头\n.SH INJECTED\n'SH ALSO_INJECTED\n.B evil"}
+        ]
+    });
+    let restored = document.apply_response(&response.to_string()).unwrap();
+    assert!(
+        restored.contains(".SH 名称 .SH INJECTED\n"),
+        "restored:\n{restored}"
+    );
+    assert!(
+        restored.contains("开头 .SH INJECTED 'SH ALSO_INJECTED .B evil\n"),
+        "restored:\n{restored}"
+    );
+    assert!(restored.lines().all(|line| line != ".SH INJECTED"));
+    assert!(restored.lines().all(|line| line != ".B evil"));
+}
+
+#[test]
+fn escapes_leading_control_characters_in_paragraph_translations() {
+    let document = PreparedDocument::prepare(".SH NAME\nplain\n").unwrap();
+    for translated in [".SH INJECTED", "  'SH INJECTED"] {
+        let response = json!({
+            "translations": [
+                {"id": 0, "text": "名称"},
+                {"id": 1, "text": translated}
+            ]
+        });
+        let restored = document.apply_response(&response.to_string()).unwrap();
+        let body = restored.strip_prefix(".SH 名称\n").unwrap();
+        assert!(body.starts_with("\\&"), "restored:\n{restored}");
+        assert!(
+            body.lines().all(|line| !line.starts_with(['.', '\''])),
+            "restored:\n{restored}"
+        );
+    }
 }
 
 #[test]

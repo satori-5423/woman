@@ -22,6 +22,13 @@ pub fn extract_translation(body: &[u8]) -> Result<String, String> {
         return Ok(choice.message.content.clone());
     }
 
+    if !body_text.lines().any(|line| line.starts_with("data:")) {
+        return Err(
+            "Failed to parse API response: expected a JSON chat completion or SSE stream"
+                .to_string(),
+        );
+    }
+
     let content = parse_sse_stream(&body_text)?;
     if content.is_empty() {
         return Err("API streaming response contained no content".to_string());

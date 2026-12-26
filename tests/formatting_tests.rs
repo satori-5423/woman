@@ -1,6 +1,15 @@
 use woman::translation::formatting::{
-    break_long_cjk_lines, insert_no_adjust, normalize_text_spaces, strip_markdown_code_blocks,
+    break_long_cjk_lines, finalize_roff, insert_no_adjust, normalize_text_spaces,
+    strip_markdown_code_blocks,
 };
+
+#[test]
+fn finalize_preserves_code_fences_in_no_fill_blocks() {
+    let input = ".TH TEST 1\n.nf\n```\ncode\n```\n.fi\nEnd of page.\n";
+    let result = finalize_roff(input);
+    assert!(result.contains("```\ncode\n```\n"));
+    assert!(result.contains("End of page.\n"));
+}
 
 mod insert_no_adjust {
     use super::*;
@@ -103,6 +112,22 @@ mod insert_no_adjust {
     }
 
     #[test]
+    fn skips_protected_blocks_after_tag_macros() {
+        for tag_macro in [".TP", ".HP", ".IP"] {
+            for block in [
+                ".nf\nline   spaced\n    indent   here\n.fi",
+                ".TS\nallbox;\nl l.\nA\tB\n.TE",
+                ".EX\nexample   line\n.EE",
+                ".EQ\nx = y\n.EN",
+            ] {
+                let input = format!("{tag_macro}\n{block}\n");
+                let result = insert_no_adjust(&input);
+                assert_eq!(result, format!("{tag_macro}\n.na\n{block}\n"));
+            }
+        }
+    }
+
+    #[test]
     fn works_without_th_header() {
         let input = ".SH NAME\n.P\nsome text\n";
         assert!(insert_no_adjust(input).contains(".P\n.na\n"));
@@ -193,6 +218,19 @@ mod break_long_cjk_lines {
     }
 
     #[test]
+    fn suppresses_spaces_after_trailing_inline_roff_escapes() {
+        let input = ".TH TEST 1\n.SH TEST\n这是一个包含 \\fB粗体\\fR\n\\fB下一行继续中文。\\fR\n";
+        let expected =
+            ".TH TEST 1\n.SH TEST\n这是一个包含 \\fB粗体\\fR\\:\\c\n\\fB下一行继续中文。\\fR\n";
+        assert_eq!(break_long_cjk_lines(input), expected);
+
+        let input =
+            ".TH TEST 1\n.SH TEST\n这是一个包含 \\f[CR]颜色\\f[]\n\\f[CR]下一行继续中文。\\f[]\n";
+        let expected = ".TH TEST 1\n.SH TEST\n这是一个包含 \\f[CR]颜色\\f[]\\:\\c\n\\f[CR]下一行继续中文。\\f[]\n";
+        assert_eq!(break_long_cjk_lines(input), expected);
+    }
+
+    #[test]
     fn breaks_long_cjk_line() {
         let input = ".TH FD 1\n.SH DESCRIPTION\n.P\n这是一个非常长的中文句子，它包含了逗号和句号。用来测试断行功能是否正常工作。\n";
         let result = break_long_cjk_lines(input);
@@ -269,6 +307,14 @@ mod normalize_text_spaces {
     fn preserves_tables_and_no_fill_blocks() {
         let input = ".TH TEST 1\n.TS\nallbox;\nl l.\nName\tValue\nalpha\tfirst\n.TE\n.nf\nkey    value\n  indented    line\n.fi\n.EX\ncode    here\n.EE\n";
         assert_eq!(normalize_text_spaces(input), input);
+    }
+
+    #[test]
+    fn preserves_quoted_roff_escape_arguments_with_spaces() {
+        for input in ["A\\h'    'B\n", "C\\w'   'D\n", "E\\A'foo   bar'F\n"] {
+            assert_eq!(normalize_text_spaces(input), input);
+        }
+        assert_eq!(normalize_text_spaces("A\\h'2i'B   C\n"), "A\\h'2i'B C\n");
     }
 
     #[test]

@@ -37,7 +37,7 @@ pub fn insert_no_adjust(roff: &str) -> String {
                 while j < lines.len() && is_na_line(lines[j]) {
                     j += 1;
                 }
-                if j < lines.len() {
+                if j < lines.len() && !protected[j] {
                     result.push_str(line);
                     result.push('\n');
                     result.push_str(lines[j]);

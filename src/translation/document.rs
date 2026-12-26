@@ -60,6 +60,7 @@ struct PreparedSegment {
     suffix: String,
     model_text: String,
     placeholders: Vec<String>,
+    is_heading: bool,
 }
 
 pub struct PreparedDocument {
@@ -220,9 +221,19 @@ impl PreparedDocument {
                     let translated = by_id
                         .remove(&segment.id)
                         .ok_or_else(|| format!("missing translation segment id: {}", segment.id))?;
+                    if translated.contains('\\') {
+                        return Err(format!(
+                            "translation segment {} contains an unexpected roff escape",
+                            segment.id
+                        ));
+                    }
+                    let translated = translated.replace(['\r', '\n'], " ");
                     let restored =
                         restore_placeholders(&translated, &segment.placeholders, segment.id)?;
                     output.push_str(&segment.prefix);
+                    if !segment.is_heading && restored.trim_start().starts_with(['.', '\'']) {
+                        output.push_str("\\&");
+                    }
                     output.push_str(&restored);
                     output.push_str(&segment.suffix);
                 }
@@ -301,6 +312,7 @@ fn parse_heading(line: &str, id: usize) -> Option<PreparedSegment> {
         suffix: format!("{}\n", close_quote),
         model_text: text,
         placeholders,
+        is_heading: true,
     })
 }
 
@@ -330,6 +342,7 @@ fn parse_paragraph(lines: &[&str], id: usize) -> Option<PreparedSegment> {
         suffix: "\n".to_string(),
         model_text,
         placeholders,
+        is_heading: false,
     })
 }
 

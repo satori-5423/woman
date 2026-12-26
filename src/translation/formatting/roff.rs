@@ -31,8 +31,53 @@ pub(super) fn is_th_line(line: &str) -> bool {
     is_macro_with_boundary(line.trim(), ".TH")
 }
 
+const DELIMITED_ESCAPES: &[char] = &[
+    'A', 'b', 'B', 'C', 'D', 'h', 'H', 'l', 'L', 'N', 'o', 'R', 'V', 'w', 'X', 'Z',
+];
+
+// Return whether a line contains an escape whose internal whitespace or
+// argument layout must not be changed by text cleanup or wrapping.
 pub(super) fn contains_unbreakable_roff_escape(line: &str) -> bool {
-    line.contains("\\X")
+    let mut index = 0;
+
+    while index < line.len() {
+        let rest = &line[index..];
+        if let Some(after_slash) = rest.strip_prefix('\\') {
+            let mut chars = after_slash.chars();
+            if let Some(code) = chars.next() {
+                let code_len = code.len_utf8();
+                if code == 'X' {
+                    return true;
+                }
+                if DELIMITED_ESCAPES.contains(&code) {
+                    let after_code = &after_slash[code_len..];
+                    let Some(delimiter) = after_code.chars().next() else {
+                        return true;
+                    };
+                    let delimiter_len = delimiter.len_utf8();
+                    let after_delimiter = &after_code[delimiter_len..];
+                    let Some(relative_end) = after_delimiter.find(delimiter) else {
+                        return true;
+                    };
+                    let argument = &after_delimiter[..relative_end];
+                    if matches!(delimiter, ' ' | '\t')
+                        || argument.chars().any(|ch| matches!(ch, ' ' | '\t'))
+                    {
+                        return true;
+                    }
+                    index += 1 + code_len + delimiter_len + relative_end + delimiter_len;
+                    continue;
+                }
+                index += 1 + code_len;
+                continue;
+            }
+        }
+
+        let ch = rest.chars().next().unwrap();
+        index += ch.len_utf8();
+    }
+
+    false
 }
 
 const PROTECTED_BLOCKS: &[(&str, &str)] = &[

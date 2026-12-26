@@ -25,8 +25,7 @@ pub(crate) fn is_macro_with_boundary(line: &str, name: &str) -> bool {
 
 // Apply the complete output cleanup pipeline.
 pub fn finalize_roff(content: &str) -> String {
-    let stripped = strip_markdown_code_blocks(content);
-    let normalized = normalize_text_spaces(&stripped);
+    let normalized = normalize_text_spaces(content);
     let with_na = insert_no_adjust(&normalized);
     break_long_cjk_lines(&with_na)
 }
