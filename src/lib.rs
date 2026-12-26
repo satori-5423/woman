@@ -3,8 +3,7 @@
 pub mod cache;
 pub mod config;
 pub mod formatting;
-pub mod man_args;
-pub mod manpage;
+pub mod man;
 pub mod models;
 pub mod prompts;
 pub mod system;

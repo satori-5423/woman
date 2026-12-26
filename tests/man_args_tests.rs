@@ -1,4 +1,4 @@
-use woman::man_args;
+use woman::man::args as man_args;
 
 fn parse(args: &[&str]) -> man_args::ParsedArgs {
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
