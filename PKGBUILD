@@ -2,7 +2,7 @@
 # Contributor: satori-5423 <suxue2746841150@gmail.com>
 
 pkgname=woman
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='AI-Powered Man Page Translation Tool'
 arch=('x86_64')
@@ -12,10 +12,15 @@ depends=(
     'man-db'
     'glibc'
     'gcc-libs'
+    'libsecret'
+)
+optdepends=(
+    'opencode: OpenCode CLI provider and OpenCode Go CLI credential fallback'
 )
 makedepends=('cargo')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/satori-5423/woman/archive/v$pkgver.tar.gz")
-sha256sums=('286b0ba6a74ec3626dd413bf2a57a84bedded157a9f32b13b8dd36488dd93498')
+# Update after pushing the v0.3.0 tag: updpkgsums
+sha256sums=('SKIP')
 
 build() {
     cd "$srcdir/$pkgname-$pkgver"
