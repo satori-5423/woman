@@ -26,6 +26,19 @@ mod insert_no_adjust {
     }
 
     #[test]
+    fn accepts_tabs_after_macros() {
+        let input = ".TH\tFD 1\n.SH\tNAME\n.P\tindented\nbody\n";
+        let result = insert_no_adjust(input);
+
+        for line in [".TH\tFD 1", ".SH\tNAME", ".P\tindented"] {
+            assert!(
+                result.contains(&format!("{line}\n.na\n")),
+                "missing directive after {line:?} in:\n{result}"
+            );
+        }
+    }
+
+    #[test]
     fn preserves_existing_directives() {
         let input = ".TH FD 1\n.na\n.SH DESC\n.na\n.P\n.na\ntext\n";
         assert_eq!(insert_no_adjust(input), input);

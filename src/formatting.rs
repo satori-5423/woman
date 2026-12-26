@@ -20,9 +20,9 @@ fn is_macro_with_boundary(trimmed: &str, name: &str) -> bool {
 
 fn is_paragraph_macro(line: &str) -> bool {
     let trimmed = line.trim();
-    PARAGRAPH_MACROS.iter().any(|&m| {
-        trimmed == m || (trimmed.starts_with(m) && trimmed.as_bytes().get(m.len()) == Some(&b' '))
-    })
+    PARAGRAPH_MACROS
+        .iter()
+        .any(|&macro_name| is_macro_with_boundary(trimmed, macro_name))
 }
 
 fn is_tag_next_line_macro(line: &str) -> bool {
