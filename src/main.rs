@@ -1,10 +1,11 @@
 use std::io::Write;
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use woman::cache;
 use woman::config;
-use woman::gzip;
 use woman::locale;
+use woman::manpage;
 use woman::models;
 use woman::translator;
 
@@ -96,7 +97,7 @@ fn main() {
     let mut translated_paths = Vec::new();
     for path_str in &original_paths {
         let original_path = Path::new(path_str);
-        let cached_path = match get_translated_path(original_path, &locale) {
+        let cached_path = match cache::path_for(original_path, &locale) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("Error: {}", e);
@@ -112,7 +113,7 @@ fn main() {
                 cfg.active_model
             );
 
-            let raw_content = gzip::read_gzip_file(original_path).unwrap_or_else(|e| {
+            let raw_content = manpage::read(original_path).unwrap_or_else(|e| {
                 eprintln!("Error reading source file: {}", e);
                 std::process::exit(1);
             });
@@ -124,7 +125,7 @@ fn main() {
                         std::process::exit(1);
                     });
 
-            if let Err(e) = gzip::write_gzip_file(&cached_path, &translated_content) {
+            if let Err(e) = cache::write(&cached_path, &translated_content) {
                 eprintln!("Error writing cached translation: {}", e);
                 std::process::exit(1);
             }
@@ -158,16 +159,4 @@ fn main() {
     let err = std::process::Command::new("man").args(&final_args).exec();
     eprintln!("Failed to execute man: {}", err);
     std::process::exit(1);
-}
-
-fn get_translated_path(original_path: &Path, locale: &str) -> Result<PathBuf, String> {
-    let woman_dir = config::get_woman_dir()?;
-    let translations_dir = woman_dir.join("translations").join(locale);
-
-    let mut components = original_path.components();
-    if original_path.is_absolute() {
-        components.next();
-    }
-
-    Ok(translations_dir.join(components.as_path()))
 }

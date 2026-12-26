@@ -43,10 +43,10 @@ struct ChatResponse {
 /// Read a cached translation, apply the current roff normalization, and write
 /// it back if the content changed.
 pub fn refresh_cached_translation(path: &std::path::Path) -> Result<(), String> {
-    let content = crate::gzip::read_gzip_file(path)?;
+    let content = crate::cache::read(path)?;
     let fixed = crate::formatting::finalize_roff(&content);
     if fixed != content {
-        crate::gzip::write_gzip_file(path, &fixed)?;
+        crate::cache::write(path, &fixed)?;
     }
     Ok(())
 }
