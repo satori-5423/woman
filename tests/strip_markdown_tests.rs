@@ -1,4 +1,4 @@
-use woman::translator::strip_markdown_code_blocks;
+use woman::formatting::strip_markdown_code_blocks;
 
 #[test]
 fn test_strip_markdown_code_blocks_simple() {

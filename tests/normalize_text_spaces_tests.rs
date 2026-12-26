@@ -1,4 +1,4 @@
-use woman::translator::normalize_text_spaces;
+use woman::formatting::normalize_text_spaces;
 
 #[test]
 fn test_collapse_internal_spaces() {

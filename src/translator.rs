@@ -1,6 +1,5 @@
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
-use unicode_width::UnicodeWidthChar;
 
 use crate::config::Config;
 use crate::prompts;
@@ -44,355 +43,15 @@ struct ChatResponse {
     choices: Vec<ChatChoice>,
 }
 
-/// Check whether a roff source string already has a no-adjust / no-fill directive.
-pub fn has_no_adjust(roff: &str) -> bool {
-    roff.contains("\n.na") || roff.contains("\n.ad l")
-}
-
-/// Paragraph macros in the man macro package (an.tmac) that reset adjustment
-/// to `.ad b` (full justification) via `an*reset-adjustment-mode` — including
-/// `.SH`/`.SS` section headings, which start a new paragraph. We insert `.na`
-/// after each of these to prevent groff from adding excessive spaces in
-/// translated (especially CJK) text.
-const PARAGRAPH_MACROS: &[&str] = &[
-    ".P", ".PP", ".LP", ".TP", ".IP", ".HP", ".RS", ".SH", ".SS",
-];
-
-/// Check if a line is a paragraph macro (one that resets adjustment to `.ad b`).
-fn is_paragraph_macro(line: &str) -> bool {
-    let trimmed = line.trim();
-    PARAGRAPH_MACROS.iter().any(|&m| {
-        trimmed == m || trimmed.starts_with(m) && trimmed.as_bytes().get(m.len()) == Some(&b' ')
-    })
-}
-
-/// True if `trimmed` is exactly `name` or `name` followed by a space or tab.
-fn is_macro_with_boundary(trimmed: &str, name: &str) -> bool {
-    trimmed == name
-        || (trimmed.starts_with(name) && trimmed[name.len()..].starts_with([' ', '\t']))
-}
-
-/// Whether the paragraph macro takes its tag from the next input line:
-/// `.TP`, `.HP`, and bare `.IP` (no marker argument). `.IP` with a marker has
-/// the tag inline on the same line.
-fn is_tag_next_line_macro(line: &str) -> bool {
-    let trimmed = line.trim();
-    is_macro_with_boundary(trimmed, ".TP")
-        || is_macro_with_boundary(trimmed, ".HP")
-        || trimmed == ".IP"
-}
-
-/// Check if a line (already trimmed) is a no-adjust directive.
-fn is_na_line(line: &str) -> bool {
-    let trimmed = line.trim();
-    trimmed == ".na" || trimmed == ".ad l"
-}
-
-/// Check if a line is a `.TH` header line (argument separated by space or tab).
-fn is_th_line(line: &str) -> bool {
-    let trimmed = line.trim();
-    trimmed == ".TH" || (trimmed.starts_with(".TH") && trimmed[3..].starts_with([' ', '\t']))
-}
-
-/// Insert `.na` (no adjust) after `.TH` and after every paragraph macro
-/// (.P, .PP, .LP, .TP, .IP, .HP, .RS, .SH, .SS) in a roff man page.
-///
-/// groff's man macros reset adjustment to `.ad b` (full justification) at
-/// every paragraph macro, so `.na` must be re-inserted after each of them.
-/// Without it, groff stretches CJK lines to full width by inserting
-/// excessive spaces between the few space-separated Latin tokens.
-///
-/// For `.TP`, `.HP` and bare `.IP`, the tag comes from the next input line;
-/// groff's `.TP`/`.IP` input trap restores `.ad b` AFTER that tag, so `.na`
-/// must be placed after the tag line — placing it before the tag is useless.
-///
-/// We pair this with `break_long_cjk_lines()` which manually breaks long
-/// non-macro lines at CJK-friendly positions (after punctuation).
-pub fn insert_no_adjust(roff: &str) -> String {
-    let lines: Vec<&str> = roff.lines().collect();
-    let mut result = String::with_capacity(roff.len() + 256);
-    let mut th_seen = false;
-    let mut i = 0;
-
-    while i < lines.len() {
-        let line = lines[i];
-
-        // Insert `.na` after the `.TH` header line if not already there.
-        if !th_seen && is_th_line(line) {
-            th_seen = true;
-            result.push_str(line);
-            result.push('\n');
-            if i + 1 >= lines.len() || !is_na_line(lines[i + 1]) {
-                result.push_str(".na\n");
-            }
-            i += 1;
-            continue;
-        }
-
-        if is_paragraph_macro(line) {
-            if is_tag_next_line_macro(line) {
-                // .TP / .HP / bare .IP: the tag is the next input line.
-                // Skip any stray `.na`/`.ad l` that older woman versions
-                // wrongly placed before the tag, then insert `.na` after the
-                // real tag line (where it actually takes effect).
-                let mut j = i + 1;
-                while j < lines.len() && is_na_line(lines[j]) {
-                    j += 1;
-                }
-                if j < lines.len() {
-                    // Copy the paragraph macro line and the tag line, then
-                    // add `.na` after the tag.
-                    result.push_str(line);
-                    result.push('\n');
-                    result.push_str(lines[j]);
-                    result.push('\n');
-                    if j + 1 >= lines.len() || !is_na_line(lines[j + 1]) {
-                        result.push_str(".na\n");
-                    }
-                    i = j + 1;
-                    continue;
-                }
-                // No tag line at all — fall through and insert `.na` directly.
-            }
-
-            // Non-tagged paragraph macro (.P, .PP, .LP, .RS, .SH, .SS, or
-            // .IP with an inline marker): insert `.na` immediately after it.
-            result.push_str(line);
-            result.push('\n');
-            if i + 1 >= lines.len() || !is_na_line(lines[i + 1]) {
-                result.push_str(".na\n");
-            }
-            i += 1;
-            continue;
-        }
-
-        result.push_str(line);
-        result.push('\n');
-        i += 1;
-    }
-
-    result
-}
-
-/// Maximum display width for text lines before they are broken.
-const MAX_LINE_WIDTH: usize = 76;
-
-/// CJK punctuation characters after which we prefer to break long lines.
-fn is_cjk_break_char(c: char) -> bool {
-    matches!(
-        c,
-        '\u{3002}' | // 。 ideographic full stop
-        '\u{FF0C}' | // ， fullwidth comma
-        '\u{3001}' | // 、 ideographic comma
-        '\u{FF1B}' | // ； fullwidth semicolon
-        '\u{FF1A}' | // ： fullwidth colon
-        '\u{3009}' | // 》 right double angle bracket
-        '\u{300B}' | // 》
-        '\u{300D}' | // 」 right corner bracket
-        '\u{300F}' | // 』 right white corner bracket
-        '\u{3011}' | // 】 right black lenticular bracket
-        '\u{FF01}' | // ！ fullwidth exclamation
-        '\u{FF1F}' | // ？ fullwidth question mark
-        '\u{FF0E}' | // ． fullwidth full stop
-        '\u{FF05}' // ％ fullwidth percent
-    )
-}
-
-/// Insert line breaks into long non-macro text lines at CJK-friendly positions.
-/// This is needed because `.na` disables groff's own line filling, so we must
-/// ensure source lines are a reasonable display width.
-///
-/// Rules:
-/// - Lines starting with `.` or `'` are roff macros/control lines → keep as-is.
-/// - Empty lines → keep.
-/// - Other lines longer than `MAX_LINE_WIDTH` display columns are broken at
-///   CJK punctuation marks (。，、；：）》 etc.) or at spaces.
-pub fn break_long_cjk_lines(roff: &str) -> String {
-    let lines: Vec<&str> = roff.lines().collect();
-    let mut result = String::with_capacity(roff.len() + roff.len() / 10);
-
-    for line in &lines {
-        let trimmed = line.trim();
-
-        // Keep roff macros and empty lines as-is.
-        if trimmed.is_empty() || trimmed.starts_with('.') || trimmed.starts_with('\'') {
-            result.push_str(line);
-            result.push('\n');
-            continue;
-        }
-
-        // Calculate display width of the entire line.
-        let total_width: usize = line.chars().map(|c| c.width().unwrap_or(1)).sum();
-        if total_width <= MAX_LINE_WIDTH {
-            result.push_str(line);
-            result.push('\n');
-            continue;
-        }
-
-        // Need to break. Walk through characters tracking width and last
-        // good break position.
-        let mut out_line = String::new();
-        let mut out_width: usize = 0;
-        // Byte offset of the last good break point within `out_line`.
-        let mut last_break_byte: usize = 0;
-
-        for ch in line.chars() {
-            let ch_width = ch.width().unwrap_or(1);
-            out_width += ch_width;
-            out_line.push(ch);
-
-            // Is this a good break point?
-            if ch == ' ' || is_cjk_break_char(ch) {
-                last_break_byte = out_line.len();
-            }
-
-            // If we exceed max width, break at the last good point; if there is
-            // no good break point yet (e.g. a long unbroken URL or ASCII run),
-            // hard-break right before the current character to keep the line
-            // width bounded.
-            if out_width > MAX_LINE_WIDTH && last_break_byte > 0 {
-                // Break: output up to last_break_byte, keep the rest.
-                let kept = out_line[..last_break_byte].trim_end().to_string();
-                let rest = out_line[last_break_byte..].to_string();
-                if !kept.is_empty() {
-                    result.push_str(&kept);
-                    result.push('\n');
-                }
-                out_line = rest;
-                out_width = out_line.chars().map(|c| c.width().unwrap_or(1)).sum();
-                last_break_byte = 0;
-
-                // Re-scan the remainder for break points (the loop will not
-                // revisit characters already moved into `rest`).
-                let mut byte_pos = 0usize;
-                for rc in out_line.chars() {
-                    if rc == ' ' || is_cjk_break_char(rc) {
-                        last_break_byte = byte_pos + rc.len_utf8();
-                    }
-                    byte_pos += rc.len_utf8();
-                }
-            } else if out_width > MAX_LINE_WIDTH {
-                // No natural break point found yet — break just before the
-                // character that pushed the line over the limit.
-                let break_byte = out_line.len() - ch.len_utf8();
-                if break_byte > 0 {
-                    let kept = out_line[..break_byte].trim_end().to_string();
-                    let rest = out_line[break_byte..].to_string();
-                    if !kept.is_empty() {
-                        result.push_str(&kept);
-                        result.push('\n');
-                    }
-                    out_line = rest;
-                    out_width = out_line.chars().map(|c| c.width().unwrap_or(1)).sum();
-                    last_break_byte = 0;
-                }
-            }
-        }
-
-        // Output remaining text.
-        if !out_line.is_empty() {
-            result.push_str(out_line.trim_end());
-            result.push('\n');
-        }
-    }
-
-    result
-}
-
-/// Collapse runs of 2+ ASCII spaces (and tabs) inside non-macro text lines to
-/// a single space.
-///
-/// This is a safety net against AI-generated translations that contain
-/// excessive whitespace (alignment padding, stray tabs, etc.), which groff
-/// renders literally and looks especially bad in CJK text. Macro/control lines
-/// (starting with `.` or `'`) and blank lines are left untouched, and leading
-/// indentation of text lines is preserved.
-pub fn normalize_text_spaces(roff: &str) -> String {
-    let mut result = String::with_capacity(roff.len());
-
-    for line in roff.split_inclusive('\n') {
-        let has_nl = line.ends_with('\n');
-        let content = if has_nl {
-            &line[..line.len() - 1]
-        } else {
-            line
-        };
-        let trimmed = content.trim();
-
-        // Keep macro/control lines and blank lines verbatim.
-        if trimmed.is_empty() || trimmed.starts_with('.') || trimmed.starts_with('\'') {
-            result.push_str(line);
-            continue;
-        }
-
-        // Text line: preserve leading indentation, collapse internal runs of
-        // 2+ spaces/tabs into a single space, and drop trailing whitespace.
-        let leading_len = content.len() - content.trim_start().len();
-        let body = content[leading_len..].trim_end();
-        let mut collapsed = String::with_capacity(content.len());
-        collapsed.push_str(&content[..leading_len]);
-        let mut pending_space = false;
-        for ch in body.chars() {
-            if ch == ' ' || ch == '\t' {
-                if !pending_space {
-                    collapsed.push(' ');
-                    pending_space = true;
-                }
-            } else {
-                pending_space = false;
-                collapsed.push(ch);
-            }
-        }
-        result.push_str(&collapsed);
-        if has_nl {
-            result.push('\n');
-        }
-    }
-
-    result
-}
-
-/// Read a cached gzip translation file, ensure it has `.na` (insert if missing)
-/// and that long lines are properly broken, then write it back.
+/// Read a cached translation, apply the current roff normalization, and write
+/// it back if the content changed.
 pub fn ensure_cached_file_has_no_adjust(path: &std::path::Path) -> Result<(), String> {
     let content = crate::gzip::read_gzip_file(path)?;
-    let normalized = normalize_text_spaces(&content);
-    let with_na = insert_no_adjust(&normalized);
-    let fixed = break_long_cjk_lines(&with_na);
+    let fixed = crate::formatting::finalize_roff(&content);
     if fixed != content {
         crate::gzip::write_gzip_file(path, &fixed)?;
     }
     Ok(())
-}
-
-/// Strip Markdown code block markers (like ```groff ... ```) from the AI response.
-/// Handles two cases:
-///   1. The entire response is wrapped in a code block.
-///   2. A code block is embedded inside conversational text.
-pub fn strip_markdown_code_blocks(content: &str) -> String {
-    let trimmed = content.trim();
-
-    // Case 1: The response starts with a code block and ends with it.
-    if let (true, Some(nl)) = (trimmed.starts_with("```"), trimmed.find('\n'))
-        && trimmed.ends_with("```")
-    {
-        let code = &trimmed[nl + 1..trimmed.len() - 3];
-        return code.trim().to_string();
-    }
-
-    // Case 2: The code block is embedded inside text (e.g., introductory text exists).
-    if let Some(start_pos) = trimmed.find("```") {
-        let after_ticks = &trimmed[start_pos..];
-        if let Some(first_newline) = after_ticks.find('\n') {
-            let code_start = start_pos + first_newline + 1;
-            let remaining = &trimmed[code_start..];
-            if let Some(end_pos) = remaining.rfind("```") {
-                return remaining[..end_pos].trim().to_string();
-            }
-        }
-    }
-
-    trimmed.to_string()
 }
 
 /// Returns true when `WOMAN_DEBUG=1` is set, enabling timing diagnostics on stderr.
@@ -486,7 +145,9 @@ fn sse_done_received(body: &[u8]) -> bool {
                 .iter()
                 .position(|&b| b == b'\n')
                 .unwrap_or(after.len());
-            after[..end].iter().all(|&b| b == b' ' || b == b'\t' || b == b'\r')
+            after[..end]
+                .iter()
+                .all(|&b| b == b' ' || b == b'\t' || b == b'\r')
         })
         .unwrap_or(false)
 }
@@ -588,10 +249,7 @@ pub fn translate_man_page(
             return Err("API response contained no choices".to_string());
         }
         let translated_content = &parsed.choices[0].message.content;
-        let stripped = strip_markdown_code_blocks(translated_content);
-        let normalized = normalize_text_spaces(&stripped);
-        let with_na = insert_no_adjust(&normalized);
-        let fixed = break_long_cjk_lines(&with_na);
+        let fixed = crate::formatting::finalize_roff(translated_content);
         if debug {
             eprintln!(
                 "[woman][timing] translation total: {:.1}s\n",
@@ -613,10 +271,7 @@ pub fn translate_man_page(
         return Err("API streaming response contained no content".to_string());
     }
 
-    let stripped = strip_markdown_code_blocks(&translated);
-    let normalized = normalize_text_spaces(&stripped);
-    let with_na = insert_no_adjust(&normalized);
-    let fixed = break_long_cjk_lines(&with_na);
+    let fixed = crate::formatting::finalize_roff(&translated);
     if debug {
         eprintln!(
             "[woman][timing] translation total: {:.1}s\n",
@@ -717,7 +372,11 @@ mod tests {
             reasoning_effort: None,
         };
         let json = serde_json::to_string(&req).unwrap();
-        assert!(json.contains("\"thinking\":{\"type\":\"disabled\"}"), "{}", json);
+        assert!(
+            json.contains("\"thinking\":{\"type\":\"disabled\"}"),
+            "{}",
+            json
+        );
         assert!(!json.contains("reasoning_effort"), "{}", json);
     }
 
@@ -734,7 +393,11 @@ mod tests {
             reasoning_effort: Some("low".to_string()),
         };
         let json = serde_json::to_string(&req).unwrap();
-        assert!(json.contains("\"thinking\":{\"type\":\"enabled\"}"), "{}", json);
+        assert!(
+            json.contains("\"thinking\":{\"type\":\"enabled\"}"),
+            "{}",
+            json
+        );
         assert!(json.contains("\"reasoning_effort\":\"low\""), "{}", json);
     }
 

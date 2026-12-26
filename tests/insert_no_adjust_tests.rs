@@ -1,4 +1,4 @@
-use woman::translator::{break_long_cjk_lines, has_no_adjust, insert_no_adjust};
+use woman::formatting::{break_long_cjk_lines, insert_no_adjust};
 
 #[test]
 fn test_insert_na_after_th() {
@@ -102,8 +102,8 @@ fn test_pacat_like_description_no_big_spaces() {
     let input = ".TH pacat 1 User Manuals\n\
                  .SH DESCRIPTION\n\
                  \\fIpacat\\f1  是一个简单的工具，用于在                        PulseAudio 音频服务器上播放或捕获原始或编码的音频文件。\n";
-    let normalized = woman::translator::normalize_text_spaces(input);
-    let with_na = woman::translator::insert_no_adjust(&normalized);
+    let normalized = woman::formatting::normalize_text_spaces(input);
+    let with_na = woman::formatting::insert_no_adjust(&normalized);
 
     // .na must be present right after .SH DESCRIPTION (not just after .TH).
     assert!(
@@ -241,17 +241,6 @@ fn test_break_hard_long_unbreakable_line() {
             line
         );
     }
-}
-
-#[test]
-fn test_has_no_adjust_true() {
-    assert!(has_no_adjust(".TH FD 1\n.na\n.P\ntext\n"));
-    assert!(has_no_adjust(".TH FD 1\n.ad l\n.P\ntext\n"));
-}
-
-#[test]
-fn test_has_no_adjust_false() {
-    assert!(!has_no_adjust(".TH FD 1\n.SH NAME\n.P\ntext\n"));
 }
 
 #[test]
