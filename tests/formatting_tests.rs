@@ -193,6 +193,37 @@ mod break_long_cjk_lines {
     }
 
     #[test]
+    fn wraps_long_cjk_lines_containing_roff_escapes() {
+        let link =
+            r"\X'tty: link https://example.com/Numeric-Modes.html'\fB数字模式\fP\X'tty: link'";
+        let line = format!(
+            "{link}{}",
+            "由一到四位八进制数字组成，其值通过将值为四、二、一的位相加得到。省略的数字视为前导零。第一位选择设置用户标识和设置组标识属性。第二位选择文件所有者的权限，第三位选择文件所属组中其他用户的权限。"
+        );
+        let input = format!(".TH TEST 1\n.na\n.SH TEST\n{line}\n");
+        let result = break_long_cjk_lines(&input);
+        let body_lines: Vec<_> = result
+            .lines()
+            .filter(|line| !line.starts_with('.') && !line.is_empty())
+            .collect();
+        assert!(body_lines.len() > 1, "result:\n{result}");
+        assert_eq!(result.matches(link).count(), 1, "result:\n{result}");
+        for line in body_lines {
+            let visible = line
+                .replace("\\X'tty: link https://example.com/Numeric-Modes.html'", "")
+                .replace("\\X'tty: link'", "")
+                .replace("\\fB", "")
+                .replace("\\fP", "")
+                .replace("\\:\\c", "");
+            let width: usize = visible
+                .chars()
+                .map(|ch| unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1))
+                .sum();
+            assert!(width <= 76, "width {width}: {line:?}");
+        }
+    }
+
+    #[test]
     fn does_not_split_inline_roff_escapes() {
         let line = format!("{}\\fB粗体\\fR{}", "文".repeat(37), "字".repeat(30));
         let input = format!(".TH TEST 1\n.na\n.SH TEST\n.na\n{line}\n");

@@ -1,8 +1,7 @@
 use unicode_width::UnicodeWidthChar;
 
 use super::roff::{
-    contains_unbreakable_roff_escape, is_cjk_break_char, is_cjk_char, is_control_line,
-    protected_lines, trim_end_roff_whitespace,
+    is_cjk_break_char, is_cjk_char, is_control_line, protected_lines, trim_end_roff_whitespace,
 };
 
 const MAX_LINE_WIDTH: usize = 76;
@@ -268,10 +267,7 @@ pub fn break_long_cjk_lines(roff: &str) -> String {
 
     for (index, line) in lines.iter().enumerate() {
         let trimmed = line.trim();
-        let plain = !trimmed.is_empty()
-            && !is_control_line(line)
-            && !contains_unbreakable_roff_escape(line)
-            && !protected[index];
+        let plain = !trimmed.is_empty() && !is_control_line(line) && !protected[index];
 
         if !plain {
             push_line(&mut result, line, false);
@@ -280,10 +276,7 @@ pub fn break_long_cjk_lines(roff: &str) -> String {
 
         let next_plain = lines.get(index + 1).is_some_and(|next| {
             let next_trimmed = next.trim();
-            !protected[index + 1]
-                && !next_trimmed.is_empty()
-                && !is_control_line(next)
-                && !contains_unbreakable_roff_escape(next)
+            !protected[index + 1] && !next_trimmed.is_empty() && !is_control_line(next)
         });
 
         if line_width(line) <= MAX_LINE_WIDTH {
