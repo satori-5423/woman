@@ -1,4 +1,4 @@
-use woman::config::{self, ReasoningEffort, ThinkingMode};
+use woman::config;
 use woman::models;
 
 pub fn handle(args: &[String]) -> Result<(), String> {
@@ -9,8 +9,6 @@ pub fn handle(args: &[String]) -> Result<(), String> {
         "set-model" => cmd_set_model(args),
         "set-key" => cmd_set_key(args),
         "set-url" => cmd_set_url(args),
-        "set-thinking" => cmd_set_thinking(args),
-        "set-effort" => cmd_set_effort(args),
         _ => {
             print_model_help();
             Ok(())
@@ -27,21 +25,11 @@ fn cmd_list_models() -> Result<(), String> {
         );
     }
 
-    let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
-    let provider_name = models::infer_provider_from_model(&cfg.active_model);
-    let provider = models::get_provider(provider_name).ok_or_else(|| {
-        format!(
-            "Error: No model provider found for model '{}'.\nSupported providers: {:?}",
-            cfg.active_model,
-            models::list_providers()
-        )
-    })?;
-
+    let api_url = models::resolve_api_url(&cfg.api_url);
     eprintln!("[woman] Fetching available models from {}...", api_url);
-    println!("Available Models — {}:", provider.name());
+    println!("Available Models — OpenAI-compatible:");
 
-    let model_list = provider
-        .fetch_models(&cfg.api_key, &api_url)
+    let model_list = models::fetch_models(&cfg.api_key, &api_url)
         .map_err(|e| format!("Error fetching models: {}", e))?;
 
     if model_list.is_empty() {
@@ -56,7 +44,7 @@ fn cmd_list_models() -> Result<(), String> {
 
 fn cmd_show_config() -> Result<(), String> {
     let cfg = config::Config::load();
-    let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
+    let api_url = models::resolve_api_url(&cfg.api_url);
 
     println!(
         "Active Model: {}",
@@ -71,10 +59,6 @@ fn cmd_show_config() -> Result<(), String> {
         println!("  (custom override)");
     }
     println!("API Key:      {}", mask_api_key(&cfg.api_key));
-    println!("Thinking:     {}", cfg.thinking.as_str());
-    if cfg.thinking == ThinkingMode::Enabled {
-        println!("Effort:       {}", cfg.reasoning_effort.as_str());
-    }
     Ok(())
 }
 
@@ -105,38 +89,6 @@ fn cmd_set_url(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_set_thinking(args: &[String]) -> Result<(), String> {
-    let value = required_value(
-        args,
-        "'enabled' or 'disabled'",
-        "woman model set-thinking <enabled|disabled>",
-    )?;
-    let thinking: ThinkingMode = value
-        .parse()
-        .map_err(|error| format!("Error: {}.", error))?;
-    let mut cfg = config::Config::load();
-    cfg.thinking = thinking;
-    save(&cfg)?;
-    println!("Thinking mode set to: {}", cfg.thinking.as_str());
-    Ok(())
-}
-
-fn cmd_set_effort(args: &[String]) -> Result<(), String> {
-    let value = required_value(
-        args,
-        "reasoning effort",
-        "woman model set-effort <low|high|max>",
-    )?;
-    let effort: ReasoningEffort = value
-        .parse()
-        .map_err(|error| format!("Error: {}.", error))?;
-    let mut cfg = config::Config::load();
-    cfg.reasoning_effort = effort;
-    save(&cfg)?;
-    println!("Reasoning effort set to: {}", cfg.reasoning_effort.as_str());
-    Ok(())
-}
-
 fn required_value<'a>(
     args: &'a [String],
     description: &str,
@@ -160,14 +112,8 @@ fn print_model_help() {
     println!("  woman model list                  List available models");
     println!("  woman model show                  Show current configuration");
     println!("  woman model set-model <name>      Set the active model name");
-    println!("  woman model set-key <key>         Set the API key for the active model");
-    println!("  woman model set-url <url>         Set the custom API base URL");
-    println!(
-        "  woman model set-thinking <enabled|disabled> Enable or disable thinking mode (default: disabled)"
-    );
-    println!(
-        "  woman model set-effort <e>        Set reasoning effort: low|high|max (thinking mode only)"
-    );
+    println!("  woman model set-key <key>         Set the API key");
+    println!("  woman model set-url <url>         Set the API base URL");
 }
 
 fn mask_api_key(key: &str) -> String {

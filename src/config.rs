@@ -2,79 +2,12 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum ThinkingMode {
-    Enabled,
-    #[default]
-    Disabled,
-}
-
-impl ThinkingMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Enabled => "enabled",
-            Self::Disabled => "disabled",
-        }
-    }
-}
-
-impl FromStr for ThinkingMode {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value.to_ascii_lowercase().as_str() {
-            "enabled" => Ok(Self::Enabled),
-            "disabled" => Ok(Self::Disabled),
-            _ => Err("thinking mode must be 'enabled' or 'disabled'".to_string()),
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum ReasoningEffort {
-    #[default]
-    Low,
-    High,
-    Max,
-}
-
-impl ReasoningEffort {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Low => "low",
-            Self::High => "high",
-            Self::Max => "max",
-        }
-    }
-}
-
-impl FromStr for ReasoningEffort {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value.to_ascii_lowercase().as_str() {
-            "low" => Ok(Self::Low),
-            "high" => Ok(Self::High),
-            "max" => Ok(Self::Max),
-            _ => Err("effort must be one of: low, high, max".to_string()),
-        }
-    }
-}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct Config {
     pub active_model: String,
     pub api_key: String,
     pub api_url: String,
-    #[serde(default)]
-    pub thinking: ThinkingMode,
-    /// Used only when thinking is enabled.
-    #[serde(default)]
-    pub reasoning_effort: ReasoningEffort,
 }
 
 impl Config {
@@ -215,22 +148,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_defaults_for_missing_fields() {
-        let cfg: Config =
-            serde_json::from_str(r#"{"active_model":"test-model","api_key":"k","api_url":""}"#)
-                .unwrap();
-        assert_eq!(cfg.thinking, ThinkingMode::Disabled);
-        assert_eq!(cfg.reasoning_effort, ReasoningEffort::Low);
-    }
-
-    #[test]
-    fn test_roundtrip_with_thinking_fields() {
+    fn test_roundtrip() {
         let cfg = Config {
             active_model: "test-model".to_string(),
             api_key: "k".to_string(),
-            api_url: String::new(),
-            thinking: ThinkingMode::Enabled,
-            reasoning_effort: ReasoningEffort::High,
+            api_url: "https://example.invalid/v1".to_string(),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         let back: Config = serde_json::from_str(&json).unwrap();
@@ -238,17 +160,14 @@ mod tests {
     }
 
     #[test]
-    fn test_parses_typed_values() {
-        assert_eq!(
-            "enabled".parse::<ThinkingMode>().unwrap(),
-            ThinkingMode::Enabled
-        );
-        assert!("maybe".parse::<ThinkingMode>().is_err());
-        assert_eq!(
-            "MAX".parse::<ReasoningEffort>().unwrap(),
-            ReasoningEffort::Max
-        );
-        assert!("extreme".parse::<ReasoningEffort>().is_err());
+    fn test_ignores_removed_legacy_fields() {
+        let cfg: Config = serde_json::from_str(
+            r#"{"active_model":"test-model","api_key":"k","api_url":"","thinking":"enabled","reasoning_effort":"high"}"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.active_model, "test-model");
+        assert_eq!(cfg.api_key, "k");
+        assert!(cfg.api_url.is_empty());
     }
 
     #[test]
@@ -265,8 +184,6 @@ mod tests {
             active_model: "test-model".to_string(),
             api_key: "secret".to_string(),
             api_url: "https://example.invalid/v1".to_string(),
-            thinking: ThinkingMode::Enabled,
-            reasoning_effort: ReasoningEffort::High,
         };
         cfg.save_to(&path).unwrap();
 

@@ -104,7 +104,7 @@ fn run(args: &[String]) -> Result<i32, String> {
                 .to_string(),
         );
     }
-    let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
+    let api_url = models::resolve_api_url(&cfg.api_url);
 
     let mut translated_paths = Vec::new();
     for path_str in &original_paths {

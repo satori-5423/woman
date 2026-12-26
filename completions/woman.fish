@@ -38,14 +38,12 @@ complete -c woman -n 'not __woman_in_model_mode' -s w -l path -l where -d 'Print
 complete -c woman -n 'not __woman_in_model_mode' -a model  -d 'Manage API model configuration'
 complete -c woman -n 'not __woman_in_model_mode' -l model -d 'Manage API model configuration'
 
-# model sub-subcommands (only offered before one is picked)
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url set-thinking set-effort' -a list      -d 'List available models'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url set-thinking set-effort' -a show      -d 'Show current configuration'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url set-thinking set-effort' -a set-model -d 'Set the active model name'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url set-thinking set-effort' -a set-key   -d 'Set the API key'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url set-thinking set-effort' -a set-url   -d 'Set the API base URL'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url set-thinking set-effort' -a set-thinking -d 'Enable/disable thinking mode (enabled|disabled)'
-complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url set-thinking set-effort' -a set-effort -d 'Set reasoning effort (low|high|max)'
+# model subcommands (only offered before one is picked)
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url' -a list      -d 'List available models'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url' -a show      -d 'Show current configuration'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url' -a set-model -d 'Set the active model name'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url' -a set-key   -d 'Set the API key'
+complete -c woman -n '__woman_in_model_mode; and not __fish_seen_subcommand_from list show set-model set-key set-url' -a set-url   -d 'Set the API base URL'
 
-# After the value-taking subcommands: suppress file completion (free-text input).
-complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-model set-key set-url set-thinking set-effort' -f
+# Suppress file completion for free-text model configuration values.
+complete -c woman -n '__woman_in_model_mode; and __fish_seen_subcommand_from set-model set-key set-url' -f

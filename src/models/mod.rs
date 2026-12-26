@@ -1,6 +1,7 @@
+use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-pub mod deepseek;
+pub const DEFAULT_API_URL: &str = "https://api.openai.com/v1";
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ModelInfo {
@@ -11,43 +12,92 @@ pub struct ModelInfo {
     pub owned_by: String,
 }
 
-pub trait ModelProvider {
-    fn name(&self) -> &str;
-
-    fn default_api_url(&self) -> &str;
-
-    fn fetch_models(&self, api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>, String>;
-}
-
-pub fn get_provider(name: &str) -> Option<Box<dyn ModelProvider>> {
-    match name.to_lowercase().as_str() {
-        "deepseek" => Some(Box::new(deepseek::DeepSeekProvider)),
-        _ => None,
+/// Use the configured URL when present, otherwise the OpenAI API default.
+pub fn resolve_api_url(configured_url: &str) -> String {
+    let configured = configured_url.trim().trim_end_matches('/');
+    if configured.is_empty() {
+        DEFAULT_API_URL.to_string()
+    } else {
+        configured.to_string()
     }
 }
 
-pub fn list_providers() -> Vec<&'static str> {
-    vec!["deepseek"]
+pub fn chat_completions_url(api_url: &str) -> String {
+    format!("{}/chat/completions", api_url.trim_end_matches('/'))
 }
 
-/// Match a provider by name contained in the model string.
-pub fn infer_provider_from_model(model: &str) -> &str {
-    let lower = model.to_lowercase();
-    for name in list_providers() {
-        if lower.contains(name) {
-            return name;
-        }
-    }
-    "deepseek"
+pub fn models_url(api_url: &str) -> String {
+    format!("{}/models", api_url.trim_end_matches('/'))
 }
 
-/// Use the configured URL when present, otherwise the inferred provider default.
-pub fn resolve_api_url(configured_url: &str, model: &str) -> String {
-    if !configured_url.is_empty() {
-        return configured_url.to_string();
+pub fn fetch_models(api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>, String> {
+    let client = Client::builder()
+        .no_gzip()
+        .no_brotli()
+        .no_deflate()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+
+    let url = models_url(api_url);
+    let response = client
+        .get(&url)
+        .header("Authorization", format!("Bearer {}", api_key))
+        .header("Accept", "application/json")
+        .send()
+        .map_err(|e| format!("HTTP request to {} failed: {}", url, e))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        let error_text = response.text().unwrap_or_default();
+        return Err(format!(
+            "API returned error status ({}): {}",
+            status, error_text
+        ));
     }
-    let provider_name = infer_provider_from_model(model);
-    get_provider(provider_name)
-        .map(|p| p.default_api_url().to_string())
-        .unwrap_or_else(|| deepseek::DEFAULT_API_URL.to_string())
+
+    let body_text = response
+        .text()
+        .map_err(|e| format!("Failed to read response text: {}", e))?;
+
+    #[derive(Deserialize)]
+    struct ModelsResponse {
+        data: Vec<ModelInfo>,
+    }
+
+    let parsed: ModelsResponse = serde_json::from_str(&body_text).map_err(|e| {
+        format!(
+            "Failed to parse models JSON response: {}. Response was: {}",
+            e, body_text
+        )
+    })?;
+
+    Ok(parsed.data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_default_and_custom_api_urls() {
+        assert_eq!(resolve_api_url(""), DEFAULT_API_URL);
+        assert_eq!(resolve_api_url("  "), DEFAULT_API_URL);
+        assert_eq!(
+            resolve_api_url(" https://example.invalid/v1/ "),
+            "https://example.invalid/v1"
+        );
+    }
+
+    #[test]
+    fn builds_endpoint_urls() {
+        assert_eq!(
+            chat_completions_url("https://example.invalid/v1/"),
+            "https://example.invalid/v1/chat/completions"
+        );
+        assert_eq!(
+            models_url("https://example.invalid/v1/"),
+            "https://example.invalid/v1/models"
+        );
+    }
 }

@@ -1,7 +1,8 @@
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, ReasoningEffort, ThinkingMode};
+use crate::config::Config;
+use crate::models;
 use crate::prompts;
 
 #[derive(Serialize, Deserialize)]
@@ -16,18 +17,6 @@ struct ChatRequest {
     messages: Vec<ChatMessage>,
     temperature: f64,
     stream: bool,
-    /// DeepSeek V4 thinking toggle: `{"thinking":{"type":"enabled|disabled"}}`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    thinking: Option<Thinking>,
-    /// Used only when thinking is enabled.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reasoning_effort: Option<ReasoningEffort>,
-}
-
-#[derive(Serialize)]
-struct Thinking {
-    #[serde(rename = "type")]
-    kind: ThinkingMode,
 }
 
 #[derive(Deserialize)]
@@ -139,7 +128,6 @@ pub fn translate_man_page(
 
     let system_prompt = prompts::build_system_prompt(locale);
 
-    let thinking_enabled = config.thinking == ThinkingMode::Enabled;
     let request_body = ChatRequest {
         model: config.active_model.clone(),
         messages: vec![
@@ -157,13 +145,9 @@ pub fn translate_man_page(
         ],
         temperature: 0.0,
         stream: true,
-        thinking: Some(Thinking {
-            kind: config.thinking,
-        }),
-        reasoning_effort: thinking_enabled.then_some(config.reasoning_effort),
     };
 
-    let url = format!("{}/chat/completions", api_url.trim_end_matches('/'));
+    let url = models::chat_completions_url(api_url);
 
     let debug = debug_enabled();
     let t0 = std::time::Instant::now();
@@ -329,45 +313,18 @@ mod tests {
     }
 
     #[test]
-    fn test_chat_request_thinking_disabled_serialization() {
+    fn test_chat_request_uses_openai_format() {
         let req = ChatRequest {
             model: "test-model".to_string(),
             messages: vec![],
             temperature: 0.0,
             stream: true,
-            thinking: Some(Thinking {
-                kind: ThinkingMode::Disabled,
-            }),
-            reasoning_effort: None,
         };
         let json = serde_json::to_string(&req).unwrap();
-        assert!(
-            json.contains("\"thinking\":{\"type\":\"disabled\"}"),
-            "{}",
-            json
-        );
+        assert!(json.contains("\"model\":\"test-model\""), "{}", json);
+        assert!(json.contains("\"stream\":true"), "{}", json);
+        assert!(!json.contains("thinking"), "{}", json);
         assert!(!json.contains("reasoning_effort"), "{}", json);
-    }
-
-    #[test]
-    fn test_chat_request_thinking_enabled_serialization() {
-        let req = ChatRequest {
-            model: "test-model".to_string(),
-            messages: vec![],
-            temperature: 0.0,
-            stream: true,
-            thinking: Some(Thinking {
-                kind: ThinkingMode::Enabled,
-            }),
-            reasoning_effort: Some(ReasoningEffort::Low),
-        };
-        let json = serde_json::to_string(&req).unwrap();
-        assert!(
-            json.contains("\"thinking\":{\"type\":\"enabled\"}"),
-            "{}",
-            json
-        );
-        assert!(json.contains("\"reasoning_effort\":\"low\""), "{}", json);
     }
 
     #[test]
