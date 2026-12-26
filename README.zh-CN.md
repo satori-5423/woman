@@ -66,22 +66,23 @@ woman model set-model <model-name>
 # 设置 API 密钥
 woman model set-key your-api-key-here
 
+# 可选：清除已保存的 API 密钥
+woman model clear-key
+
 # 可选：覆盖提供商的默认 API 基础 URL
 woman model set-url https://your-api.example/v1
 ```
 
-切换提供商会将自定义 API URL 重置为新提供商的默认地址。如有需要，切换后请重新设置自定义 URL。
+切换提供商会将当前模型、API 密钥、API URL 和 DeepSeek 选项重置为默认值。
 
 ### 提供商
 
-| 提供商 | ID | 默认 API URL | 凭据 | 说明 |
-| --- | --- | --- | --- | --- |
-| OpenAI 兼容 | `openai` | `https://api.openai.com/v1` | 需要 API 密钥 | 适用于实现所需接口的任意服务 |
-| DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | 需要 API 密钥 | 支持 DeepSeek 思考模式和推理强度设置 |
-| Ollama | `ollama` | `http://127.0.0.1:11434/v1` | 可选 | 使用 Ollama 的 OpenAI 兼容接口 |
-| OpenCode Go | `opencode-go` | `https://opencode.ai/inference/go/openai/v1` | API 密钥或 OpenCode CLI 登录 | 使用 OpenAI Chat Completions 接口 |
-
-选择 OpenCode Go 时，如果 woman 中没有保存 API 密钥，会通过 `opencode auth export` 读取 OpenCode CLI 的当前凭据。需要安装 `opencode` 命令并已登录。也可以通过 `woman model set-key` 设置个人 API 密钥。
+| 提供商 | ID | 默认 API URL | 凭据 |
+| --- | --- | --- | --- |
+| OpenAI 兼容 | `openai` | `https://api.openai.com/v1` | 需要 API 密钥 |
+| DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | 需要 API 密钥 |
+| Ollama | `ollama` | `http://127.0.0.1:11434/v1` | 可选 |
+| OpenCode Go | `opencode-go` | `https://opencode.ai/inference/go/openai/v1` | API 密钥或 OpenCode CLI 登录 |
 
 ### DeepSeek 选项
 
@@ -115,7 +116,7 @@ Thinking:     disabled
 - `POST /chat/completions`：用于翻译
 - `GET /models`：用于 `woman model list`
 
-存在 API 密钥时，请求通过 `Authorization: Bearer <api-key>` 认证。Ollama 无需密钥。DeepSeek 仅在提供商为 `deepseek` 时添加思考模式相关字段。OpenCode Go 请求会通过 `User-Agent` 标识 woman，并附带 `x-opencode-session` 请求头。
+存在 API 密钥时，请求通过 `Authorization: Bearer <api-key>` 认证。Ollama 无需密钥。DeepSeek 仅在提供商为 `deepseek` 时添加思考模式相关字段。
 
 ## 开发
 
