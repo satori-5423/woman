@@ -29,6 +29,7 @@ makepkg -si
 - Rust toolchain (install via `rustup`)
 - `man` command (man-db or a compatible implementation)
 - API key for a cloud provider, or a local Ollama instance
+- libsecret (`secret-tool`) for storing API keys in the system keyring
 
 #### Build Steps
 
@@ -58,7 +59,7 @@ woman --retranslate -w ls
 
 ## Configuration
 
-woman reads its configuration from `~/.config/woman/config.json` and creates a default file when it does not exist.
+woman reads its configuration from `~/.config/woman/config.json` and creates a default file when it does not exist. API keys are stored in the system keyring through `secret-tool`, not in the configuration file. Existing plaintext `api_key` fields are moved to the keyring automatically.
 
 ### Set Provider, Model, and API Key
 
@@ -72,8 +73,8 @@ woman model set-provider deepseek
 # Set the active model
 woman model set-model <model-name>
 
-# Set the API key
-woman model set-key your-api-key-here
+# Store the API key in the system keyring (read from stdin)
+printf '%s' "$API_KEY" | woman model set-key
 
 # Optional: remove the stored API key
 woman model clear-key
@@ -84,7 +85,7 @@ woman model set-url https://your-api.example/v1
 
 `woman model list` caches the fetched model IDs for Fish completion of `woman model set-model`.
 
-Changing providers resets the active model, API key, API URL, DeepSeek options, and Ollama context to defaults.
+Changing providers resets the active model, API URL, DeepSeek options, and Ollama context to defaults. Keyring entries are kept per provider.
 
 ### Providers
 

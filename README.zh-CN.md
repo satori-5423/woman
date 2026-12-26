@@ -29,6 +29,7 @@ makepkg -si
 - Rust 工具链（可通过 `rustup` 安装）
 - `man` 命令（man-db 或兼容实现）
 - 云端提供商的 API 密钥，或本地 Ollama 服务
+- libsecret（`secret-tool`），用于将 API 密钥保存到系统密钥环
 
 #### 构建步骤
 
@@ -58,7 +59,7 @@ woman --retranslate -w ls
 
 ## 配置
 
-woman 的配置文件位于 `~/.config/woman/config.json`，不存在时会自动创建默认配置。
+woman 的配置文件位于 `~/.config/woman/config.json`，不存在时会自动创建默认配置。API 密钥通过 `secret-tool` 保存在系统密钥环中，不会写入配置文件；已有的明文 `api_key` 字段会自动迁移到密钥环。
 
 ### 设置提供商、模型和 API 密钥
 
@@ -72,8 +73,8 @@ woman model set-provider deepseek
 # 设置当前模型
 woman model set-model <model-name>
 
-# 设置 API 密钥
-woman model set-key your-api-key-here
+# 将 API 密钥保存到系统密钥环（从标准输入读取）
+printf '%s' "$API_KEY" | woman model set-key
 
 # 可选：清除已保存的 API 密钥
 woman model clear-key
@@ -84,7 +85,7 @@ woman model set-url https://your-api.example/v1
 
 `woman model list` 会缓存获取到的模型 ID，供 Fish 补全 `woman model set-model` 使用。
 
-切换提供商会将当前模型、API 密钥、API URL、DeepSeek 选项和 Ollama 上下文重置为默认值。
+切换提供商会将当前模型、API URL、DeepSeek 选项和 Ollama 上下文重置为默认值。系统密钥环中的密钥按提供商分别保留。
 
 ### 提供商
 
