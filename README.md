@@ -8,7 +8,7 @@
 
 - **Locale-aware**: Detects the system locale and only translates in non-English environments.
 - **Automatic translation**: Translates page content while leaving commands, flags, syntax, and examples intact.
-- **Format-preserving translation**: Sends prose segments to the model and reassembles roff macros, escapes, tables, code blocks, and layout in code. Ambiguous blocks are left untouched.
+- **Format-preserving translation**: Sends prose segments together with the original roff as read-only context, then reassembles roff macros, escapes, tables, code blocks, and layout in code. Ambiguous blocks are left untouched.
 - **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, OpenCode Go, and OpenCode configurations with sensible defaults.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
 - **CJK formatting**: Avoids excessive spacing in justified CJK text and wraps long lines at CJK punctuation.

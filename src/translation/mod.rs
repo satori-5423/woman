@@ -30,7 +30,8 @@ pub fn translate_man_page(
     }
 
     let system_prompt = prompt::build_system_prompt(locale);
-    let user_content = document.request_json(locale)?;
+    let segments_json = document.request_json(locale)?;
+    let user_content = prompt::build_user_prompt(content, &segments_json);
 
     let response = match provider.transport() {
         Transport::Http => http_chat(

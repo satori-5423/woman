@@ -34,7 +34,8 @@ locates the original English page, translates its prose with the selected
 provider, stores the result in a cache, and displays it with
 .BR man (1).
 Translation segments preserve the original command names, options, syntax,
-and examples.
+and examples. The original roff source is sent as read-only context so the
+model can distinguish prose from commands and syntax.
 .PP
 Roff macros, inline escapes, tables, no-fill blocks, and page layout are
 handled by

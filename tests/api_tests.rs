@@ -41,9 +41,17 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
     }
 }
 
+fn segments_json(user_content: &str) -> Value {
+    let json = user_content
+        .split_once("SEGMENTS_JSON:\n")
+        .expect("missing segment JSON section")
+        .1;
+    serde_json::from_str(json).unwrap()
+}
+
 fn mock_segment_translations(body: &Value) -> String {
     let user_content = body["messages"][1]["content"].as_str().unwrap();
-    let request: Value = serde_json::from_str(user_content).unwrap();
+    let request = segments_json(user_content);
     let segments = request["segments"].as_array().unwrap();
     let translations: Vec<Value> = segments
         .iter()
@@ -134,8 +142,10 @@ fn translates_segments_through_openai_compatible_endpoint() {
             assert_eq!(body["messages"][1]["role"], "user");
 
             let user_content = body["messages"][1]["content"].as_str().unwrap();
-            assert!(!user_content.contains(".TH TEST 1"));
-            let request: Value = serde_json::from_str(user_content).unwrap();
+            assert!(user_content.contains("ORIGINAL_MAN_SOURCE:\n.TH TEST 1"));
+            let request = segments_json(user_content);
+            let segments_json = serde_json::to_string(&request).unwrap();
+            assert!(!segments_json.contains(".TH TEST 1"));
             assert_eq!(request["locale"], "zh_CN.UTF-8");
             let texts: Vec<_> = request["segments"]
                 .as_array()
