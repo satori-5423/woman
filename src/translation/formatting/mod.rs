@@ -19,6 +19,8 @@ pub(crate) fn protected_lines(lines: &[&str]) -> Vec<bool> {
     roff::protected_lines(lines)
 }
 
+pub(crate) use roff::trim_end_roff_whitespace;
+
 pub(crate) fn is_macro_with_boundary(line: &str, name: &str) -> bool {
     roff::is_macro_with_boundary(line.trim(), name)
 }

@@ -4,6 +4,33 @@ pub(super) fn is_control_line(line: &str) -> bool {
     line.trim_start().starts_with(['.', '\''])
 }
 
+// Trim trailing whitespace without trimming whitespace that is part of a roff
+// escape such as `\ ` (escaped space).
+pub(crate) fn trim_end_roff_whitespace(text: &str) -> &str {
+    let bytes = text.as_bytes();
+    let mut end = text.len();
+
+    while end > 0 {
+        let ch = text[..end].chars().next_back().unwrap();
+        if !ch.is_whitespace() {
+            break;
+        }
+        let start = end - ch.len_utf8();
+        let mut slash_count = 0;
+        let mut index = start;
+        while index > 0 && bytes[index - 1] == b'\\' {
+            slash_count += 1;
+            index -= 1;
+        }
+        if slash_count % 2 == 1 {
+            break;
+        }
+        end = start;
+    }
+
+    &text[..end]
+}
+
 pub(super) fn is_macro_with_boundary(trimmed: &str, name: &str) -> bool {
     trimmed == name || (trimmed.starts_with(name) && trimmed[name.len()..].starts_with([' ', '\t']))
 }

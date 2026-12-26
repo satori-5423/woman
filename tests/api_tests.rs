@@ -264,3 +264,61 @@ fn sends_opencode_session_header() {
         },
     );
 }
+
+#[test]
+fn omitted_segments_survive_full_translation_pipeline_verbatim() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let request = read_request(&mut stream);
+        let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+        assert!(headers.starts_with("POST /v1/chat/completions"));
+        let body: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(body["model"], "test-model");
+        let content = r#"{"translations":[]}"#;
+        let response = serde_json::to_string(&json!({
+            "choices": [{"message": {"role": "assistant", "content": content}}]
+        }))
+        .unwrap();
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            response.len(),
+            response
+        )
+        .unwrap();
+        stream.flush().unwrap();
+    });
+
+    let long_line = format!("{}end.", "word ".repeat(25));
+    let source = format!(
+        ".TH KEEP 1\n.SH DESCRIPTION\n{long_line}\n.PP\nKeep   two    spaces\tand\ttabs   here   \n.nf\n  nf   exact\tline   \n.fi\nText with trailing\\ \n.PP\nNext paragraph.\n"
+    );
+    let api_url = format!("http://{}/v1", address);
+    let config = Config {
+        provider: "openai".to_string(),
+        active_model: "test-model".to_string(),
+        api_url: api_url.clone(),
+        ..Config::default()
+    };
+    let provider = models::resolve_provider("openai").unwrap();
+    let translated = translation::translate_man_page(
+        &source,
+        "zh_CN.UTF-8",
+        &config,
+        provider,
+        &api_url,
+        "test-key",
+    )
+    .unwrap();
+    server.join().unwrap();
+
+    assert!(translated.contains(&long_line));
+    assert!(translated.contains("Keep   two    spaces\tand\ttabs   here   \n"));
+    assert!(translated.contains("  nf   exact\tline   \n"));
+    assert!(translated.contains("Text with trailing\\ \n.PP\n.na\nNext paragraph.\n"));
+}

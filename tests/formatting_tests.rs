@@ -310,6 +310,18 @@ mod normalize_text_spaces {
     }
 
     #[test]
+    fn preserves_escaped_spaces() {
+        let cases = [
+            ("Text with trailing\\ \n", "Text with trailing\\ \n"),
+            ("C\\  D\n", "C\\  D\n"),
+            ("A   B C\\  D\n", "A B C\\  D\n"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(normalize_text_spaces(input), expected, "input: {input:?}");
+        }
+    }
+
+    #[test]
     fn preserves_quoted_roff_escape_arguments_with_spaces() {
         for input in ["A\\h'    'B\n", "C\\w'   'D\n", "E\\A'foo   bar'F\n"] {
             assert_eq!(normalize_text_spaces(input), input);

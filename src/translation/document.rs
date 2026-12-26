@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::translation::formatting::{
-    self, is_control_line, is_macro_with_boundary, protected_lines,
+    self, is_control_line, is_macro_with_boundary, protected_lines, trim_end_roff_whitespace,
 };
 
 #[derive(Serialize)]
@@ -63,6 +63,7 @@ struct PreparedSegment {
     model_text: String,
     placeholders: Vec<String>,
     is_heading: bool,
+    is_protected: bool,
 }
 
 pub struct PreparedDocument {
@@ -104,7 +105,7 @@ impl PreparedDocument {
                     && !is_control_line(line)
                     && !protected[index]
                     && let Some(segment) =
-                        parse_single_line(line, original_line, document.segments.len())
+                        parse_single_line(line, original_line, document.segments.len(), false)
                 {
                     document.push_segment(segment);
                 } else {
@@ -124,7 +125,7 @@ impl PreparedDocument {
                 if is_control_line(line) {
                     document.push_raw(original_line);
                 } else if let Some(segment) =
-                    parse_single_line(line, original_line, document.segments.len())
+                    parse_single_line(line, original_line, document.segments.len(), true)
                 {
                     document.push_segment(segment);
                 } else {
@@ -260,12 +261,19 @@ impl PreparedDocument {
                     let translated = translated.replace(['\r', '\n'], " ");
                     let restored =
                         restore_placeholders(&translated, &segment.placeholders, segment.id)?;
-                    output.push_str(&segment.prefix);
+                    let mut line = String::new();
+                    line.push_str(&segment.prefix);
                     if !segment.is_heading && restored.trim_start().starts_with(['.', '\'']) {
-                        output.push_str("\\&");
+                        line.push_str("\\&");
                     }
-                    output.push_str(&restored);
-                    output.push_str(&segment.suffix);
+                    line.push_str(&restored);
+                    line.push_str(&segment.suffix);
+                    if segment.is_protected {
+                        output.push_str(&line);
+                    } else {
+                        let normalized = formatting::normalize_text_spaces(&line);
+                        output.push_str(&formatting::break_long_cjk_lines(&normalized));
+                    }
                 }
             }
         }
@@ -315,11 +323,19 @@ fn convert_font_macro_line(line: &str) -> Option<String> {
         return None;
     }
 
-    let converted = match name {
-        "B" => format!("\\fB{}\\fP", args.join(" ")),
-        "I" => format!("\\fI{}\\fP", args.join(" ")),
-        "SM" => format!("\\s-1{}\\s+1", args.join(" ")),
-        "SB" => format!("\\s-1\\fB{}\\fP\\s+1", args.join(" ")),
+    let (converted, continues) = match name {
+        "B" | "I" | "SM" | "SB" => {
+            let content = args.join(" ");
+            let (content, continues) = split_trailing_continuation(&content);
+            let converted = match name {
+                "B" => format!("\\fB{}\\fP", content),
+                "I" => format!("\\fI{}\\fP", content),
+                "SM" => format!("\\s-1{}\\s+1", content),
+                "SB" => format!("\\s-1\\fB{}\\fP\\s+1", content),
+                _ => unreachable!(),
+            };
+            (converted, continues)
+        }
         "BR" => render_alternating_fonts(&args, "BR"),
         "BI" => render_alternating_fonts(&args, "BI"),
         "IB" => render_alternating_fonts(&args, "IB"),
@@ -328,19 +344,38 @@ fn convert_font_macro_line(line: &str) -> Option<String> {
         "RI" => render_alternating_fonts(&args, "RI"),
         _ => return None,
     };
-    Some(format!("{}{}", leading, converted))
+
+    let mut output = format!("{}{}", leading, converted);
+    if continues {
+        output.push_str("\\c");
+    }
+    Some(output)
 }
 
-fn render_alternating_fonts(args: &[String], fonts: &str) -> String {
+fn render_alternating_fonts(args: &[String], fonts: &str) -> (String, bool) {
     let fonts: Vec<char> = fonts.chars().collect();
+    let last_index = args.len() - 1;
+    let (last_content, continues) = split_trailing_continuation(&args[last_index]);
     let mut output = String::new();
     for (index, arg) in args.iter().enumerate() {
+        let arg = if index == last_index {
+            last_content
+        } else {
+            arg.as_str()
+        };
         output.push_str("\\f");
         output.push(fonts[index % fonts.len()]);
         output.push_str(arg);
     }
     output.push_str("\\fP");
-    output
+    (output, continues)
+}
+
+fn split_trailing_continuation(text: &str) -> (&str, bool) {
+    match strip_trailing_line_continuation(text) {
+        Some(stripped) => (stripped, true),
+        None => (text, false),
+    }
 }
 
 fn strip_roff_comment(input: &str) -> &str {
@@ -455,7 +490,7 @@ fn parse_heading(line: &str, original_line: &str, id: usize) -> Option<PreparedS
     let whitespace_len = after.len() - after.trim_start_matches([' ', '\t']).len();
     let whitespace = &after[..whitespace_len];
     let argument = &after[whitespace_len..];
-    let argument = argument.trim_end();
+    let argument = trim_end_roff_whitespace(argument);
     if argument.is_empty() {
         return None;
     }
@@ -487,16 +522,22 @@ fn parse_heading(line: &str, original_line: &str, id: usize) -> Option<PreparedS
         model_text: text,
         placeholders,
         is_heading: true,
+        is_protected: false,
     })
 }
 
-fn parse_single_line(line: &str, original_line: &str, id: usize) -> Option<PreparedSegment> {
+fn parse_single_line(
+    line: &str,
+    original_line: &str,
+    id: usize,
+    is_protected: bool,
+) -> Option<PreparedSegment> {
     if line.trim().is_empty() {
         return None;
     }
     let leading_len = line.len() - line.trim_start().len();
     let leading = &line[..leading_len];
-    let without_trailing = line.trim_end();
+    let without_trailing = trim_end_roff_whitespace(line);
     let body = &line[leading_len..without_trailing.len()];
     let trailing = &line[without_trailing.len()..];
 
@@ -514,6 +555,7 @@ fn parse_single_line(line: &str, original_line: &str, id: usize) -> Option<Prepa
         model_text: text,
         placeholders,
         is_heading: false,
+        is_protected,
     })
 }
 
@@ -536,7 +578,7 @@ fn parse_paragraph(lines: &[&str], original_lines: &[&str], id: usize) -> Option
     let mut model_text = String::new();
     let mut join_without_space = false;
     for (index, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
+        let trimmed = trim_end_roff_whitespace(line.trim_start());
         if trimmed.is_empty() {
             return None;
         }
@@ -567,6 +609,7 @@ fn parse_paragraph(lines: &[&str], original_lines: &[&str], id: usize) -> Option
         model_text,
         placeholders,
         is_heading: false,
+        is_protected: false,
     })
 }
 

@@ -1,5 +1,6 @@
 use super::roff::{
     block_end, contains_unbreakable_roff_escape, is_control_line, is_macro_with_boundary,
+    trim_end_roff_whitespace,
 };
 
 pub fn normalize_text_spaces(roff: &str) -> String {
@@ -35,11 +36,20 @@ pub fn normalize_text_spaces(roff: &str) -> String {
         }
 
         let leading_len = content.len() - content.trim_start().len();
-        let body = content[leading_len..].trim_end();
+        let body = trim_end_roff_whitespace(&content[leading_len..]);
         let mut collapsed = String::with_capacity(content.len());
         collapsed.push_str(&content[..leading_len]);
         let mut pending_space = false;
-        for ch in body.chars() {
+        let mut chars = body.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\\' {
+                collapsed.push(ch);
+                pending_space = false;
+                if let Some(next) = chars.next() {
+                    collapsed.push(next);
+                }
+                continue;
+            }
             if ch == ' ' || ch == '\t' {
                 if !pending_space {
                     collapsed.push(' ');

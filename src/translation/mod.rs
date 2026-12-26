@@ -26,7 +26,7 @@ pub fn translate_man_page(
 ) -> Result<String, String> {
     let document = document::PreparedDocument::prepare(content)?;
     if document.is_empty() {
-        return Ok(formatting::finalize_roff(content));
+        return Ok(formatting::insert_no_adjust(content));
     }
 
     let system_prompt = prompt::build_system_prompt(locale);
@@ -49,7 +49,7 @@ pub fn translate_man_page(
     };
 
     let restored = document.apply_response(&response)?;
-    Ok(formatting::finalize_roff(&restored))
+    Ok(formatting::insert_no_adjust(&restored))
 }
 
 fn http_chat(

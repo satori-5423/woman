@@ -2,7 +2,7 @@ use unicode_width::UnicodeWidthChar;
 
 use super::roff::{
     contains_unbreakable_roff_escape, is_cjk_break_char, is_cjk_char, is_control_line,
-    protected_lines,
+    protected_lines, trim_end_roff_whitespace,
 };
 
 const MAX_LINE_WIDTH: usize = 76;
@@ -169,7 +169,7 @@ fn unit_visible_char(unit: &Unit<'_>) -> Option<char> {
 }
 
 fn last_visible_char(text: &str) -> Option<char> {
-    tokenize_line(text.trim_end())
+    tokenize_line(trim_end_roff_whitespace(text))
         .into_iter()
         .rev()
         .find(|unit| unit.width > 0)
@@ -223,7 +223,8 @@ fn split_long_line(line: &str) -> Vec<(String, bool)> {
         }
 
         if let Some((break_at, is_cjk)) = break_point.take() {
-            let kept = join_units(&units[start..break_at]).trim_end().to_string();
+            let joined = join_units(&units[start..break_at]);
+            let kept = trim_end_roff_whitespace(&joined).to_string();
             if !kept.is_empty() {
                 segments.push((kept, is_cjk));
             }
@@ -235,7 +236,8 @@ fn split_long_line(line: &str) -> Vec<(String, bool)> {
                 width = 0;
             }
         } else if index > start {
-            let kept = join_units(&units[start..index]).trim_end().to_string();
+            let joined = join_units(&units[start..index]);
+            let kept = trim_end_roff_whitespace(&joined).to_string();
             if !kept.is_empty() {
                 let no_space = kept.chars().next_back().is_some_and(is_cjk_char)
                     && unit.text.chars().next().is_some_and(is_cjk_char);
@@ -249,7 +251,8 @@ fn split_long_line(line: &str) -> Vec<(String, bool)> {
     }
 
     if start < units.len() {
-        let tail = join_units(&units[start..]).trim_end().to_string();
+        let joined = join_units(&units[start..]);
+        let tail = trim_end_roff_whitespace(&joined).to_string();
         if !tail.is_empty() {
             segments.push((tail, false));
         }

@@ -336,6 +336,69 @@ fn accepts_fenced_json_responses() {
 }
 
 #[test]
+fn preserves_line_continuation_after_font_macros() {
+    let source = ".SH DESCRIPTION\n.B Bash\ncan be configured to be\n.SM POSIX\\c\n-conformant by default.\n.PP\n.B GLOBIGNORE\\c\n\\&.\n.PP\n.BR foo \\c\nafter.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let translations: Vec<Value> = request["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|segment| json!({"id": segment["id"], "text": segment["text"]}))
+        .collect();
+    let restored = document
+        .apply_response(&json!({"translations": translations}).to_string())
+        .unwrap();
+    assert!(!restored.contains("\\c"), "restored:\n{restored}");
+    assert!(
+        restored.contains("\\s-1POSIX\\s+1-conformant by default.\n"),
+        "restored:\n{restored}"
+    );
+    assert!(
+        restored.contains("\\fBGLOBIGNORE\\fP\\&.\n"),
+        "restored:\n{restored}"
+    );
+    assert!(
+        restored.contains("\\fBfoo\\fR\\fPafter.\n"),
+        "restored:\n{restored}"
+    );
+}
+
+#[test]
+fn preserves_omitted_content_and_escaped_trailing_spaces() {
+    let long_line = format!("{}end.", "word ".repeat(25));
+    let source = format!(
+        ".TH KEEP 1\n.SH DESCRIPTION\n{long_line}\n.PP\nKeep   two    spaces\tand\ttabs   here   \n.nf\n  nf   exact\tline   \n.fi\nText with trailing\\ \n.PP\nNext paragraph.\n"
+    );
+    let document = PreparedDocument::prepare(&source).unwrap();
+    let restored = document.apply_response(r#"{"translations":[]}"#).unwrap();
+    assert_eq!(restored, source);
+
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let segment = request["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|segment| {
+            segment["text"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("Text with trailing"))
+        })
+        .unwrap();
+    assert_eq!(segment["text"], "Text with trailing[[0]]");
+    let response = json!({
+        "translations": [{"id": segment["id"], "text": "文本结尾[[0]]"}]
+    });
+    let restored = document.apply_response(&response.to_string()).unwrap();
+    assert!(
+        restored.contains("文本结尾\\ \n.PP\nNext paragraph.\n"),
+        "restored:\n{restored}"
+    );
+}
+
+#[test]
 fn extracts_small_font_macro_text() {
     let source = ".SH NAME\n.SM POSIX\nis a standard.\n.PP\n.SB BOLD\ntext.\n";
     let document = PreparedDocument::prepare(source).unwrap();
