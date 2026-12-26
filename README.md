@@ -7,8 +7,8 @@
 ## Features
 
 - **Locale-aware**: Detects the system locale and only translates in non-English environments.
-- **Automatic translation**: Translates page content through an OpenAI-compatible API while leaving commands, flags, syntax, and examples intact.
-- **OpenAI-compatible API**: Uses the standard `/chat/completions` and `/models` endpoints. Set a custom base URL to use OpenAI or another compatible service.
+- **Automatic translation**: Translates page content while leaving commands, flags, syntax, and examples intact.
+- **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, and OpenCode Go configurations with sensible defaults.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
 - **CJK formatting**: Inserts `.na` after paragraph macros and wraps long lines at CJK punctuation to avoid unwanted spacing in groff output.
 - **Fish completions**: Includes a command-line completion file for the Fish shell.
@@ -28,7 +28,7 @@ makepkg -si
 
 - Rust toolchain (install via `rustup`)
 - `man` command (man-db or a compatible implementation)
-- API key for an OpenAI-compatible service
+- API key for a cloud provider, or a local Ollama instance
 
 #### Build Steps
 
@@ -51,11 +51,14 @@ cp completions/woman.fish ~/.config/fish/completions/
 
 woman reads its configuration from `~/.local/share/woman/config.json`.
 
-### Set Model and API Key
+### Set Provider, Model, and API Key
 
 ```bash
 # List available models
 woman model list
+
+# Select a provider: openai, deepseek, ollama, or opencode-go
+woman model set-provider deepseek
 
 # Set the active model
 woman model set-model <model-name>
@@ -63,19 +66,31 @@ woman model set-model <model-name>
 # Set the API key
 woman model set-key your-api-key-here
 
-# Optional: set a custom OpenAI-compatible API base URL
-# Defaults to https://api.openai.com/v1
+# Optional: override the provider's default API base URL
 woman model set-url https://your-api.example/v1
 ```
 
-### API Compatibility
+Changing providers resets a custom API URL to the new provider's default. Set a custom URL again afterward if needed.
 
-The configured base URL uses these endpoints:
+### Providers
 
-- `POST /chat/completions` for translation
-- `GET /models` for `woman model list`
+| Provider | ID | Default API URL | Credentials | Notes |
+| --- | --- | --- | --- | --- |
+| OpenAI-compatible | `openai` | `https://api.openai.com/v1` | API key required | Any service implementing the required endpoints |
+| DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | API key required | Supports DeepSeek thinking and effort settings |
+| Ollama | `ollama` | `http://127.0.0.1:11434/v1` | Optional | Uses Ollama's OpenAI-compatible endpoints |
+| OpenCode Go | `opencode-go` | `https://opencode.ai/inference/go/openai/v1` | API key or OpenCode CLI login | Uses the OpenAI Chat Completions endpoint |
 
-Requests use the OpenAI chat completions format with `Authorization: Bearer <api-key>`. Streaming responses and non-streaming JSON responses are both supported.
+For OpenCode Go, if no API key is saved in woman, it reads the active credential from `opencode auth export`. The `opencode` command must be installed and signed in. You can also set a personal API key with `woman model set-key`.
+
+### DeepSeek Options
+
+These settings only apply when the provider is `deepseek`:
+
+```bash
+woman model set-thinking enabled        # or: disabled
+woman model set-effort low              # low | high | max
+```
 
 ### View Current Configuration
 
@@ -86,10 +101,21 @@ woman model show
 Example output:
 
 ```text
+Provider:     deepseek
 Active Model: <model-name>
-API URL:      https://api.openai.com/v1
+API URL:      https://api.deepseek.com/v1
 API Key:      sk-••••••••abcd
+Thinking:     disabled
 ```
+
+### API Compatibility
+
+All providers use these OpenAI-format endpoints relative to the base URL:
+
+- `POST /chat/completions` for translation
+- `GET /models` for `woman model list`
+
+Requests use `Authorization: Bearer <api-key>` when a key is present. Ollama works without a key. DeepSeek adds its optional thinking fields only for the `deepseek` provider. OpenCode Go requests identify woman with a `User-Agent` and include an `x-opencode-session` header.
 
 ## Development
 

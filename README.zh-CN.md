@@ -7,8 +7,8 @@
 ## 功能特性
 
 - **语言环境检测**：检测系统语言环境，仅在非英语环境下触发翻译。
-- **自动翻译**：通过兼容 OpenAI 格式的 API 翻译正文，同时保留命令名、选项、语法和示例。
-- **OpenAI 兼容 API**：使用标准的 `/chat/completions` 和 `/models` 接口，可通过自定义基础 URL 接入 OpenAI 或其他兼容服务。
+- **自动翻译**：翻译正文，同时保留命令名、选项、语法和示例。
+- **提供商预设**：内置 OpenAI 兼容、DeepSeek、Ollama 和 OpenCode Go 配置及默认值。
 - **纯文本缓存**：将译文以未压缩文件保存，重复查询时可直接读取。
 - **CJK 排版**：在段落宏后插入 `.na`，并在 CJK 标点处拆分过长行，避免 groff 输出中出现多余空格。
 - **Fish 补全**：附带 Fish shell 的命令补全文件。
@@ -28,7 +28,7 @@ makepkg -si
 
 - Rust 工具链（可通过 `rustup` 安装）
 - `man` 命令（man-db 或兼容实现）
-- 兼容 OpenAI 格式服务的 API 密钥
+- 云端提供商的 API 密钥，或本地 Ollama 服务
 
 #### 构建步骤
 
@@ -51,11 +51,14 @@ cp completions/woman.fish ~/.config/fish/completions/
 
 woman 的配置文件位于 `~/.local/share/woman/config.json`。
 
-### 设置模型和 API 密钥
+### 设置提供商、模型和 API 密钥
 
 ```bash
 # 列出可用模型
 woman model list
+
+# 选择提供商：openai、deepseek、ollama 或 opencode-go
+woman model set-provider deepseek
 
 # 设置当前模型
 woman model set-model <model-name>
@@ -63,19 +66,31 @@ woman model set-model <model-name>
 # 设置 API 密钥
 woman model set-key your-api-key-here
 
-# 可选：设置自定义的 OpenAI 兼容 API 基础 URL
-# 默认为 https://api.openai.com/v1
+# 可选：覆盖提供商的默认 API 基础 URL
 woman model set-url https://your-api.example/v1
 ```
 
-### API 兼容性
+切换提供商会将自定义 API URL 重置为新提供商的默认地址。如有需要，切换后请重新设置自定义 URL。
 
-配置的基础 URL 使用以下接口：
+### 提供商
 
-- `POST /chat/completions`：用于翻译
-- `GET /models`：用于 `woman model list`
+| 提供商 | ID | 默认 API URL | 凭据 | 说明 |
+| --- | --- | --- | --- | --- |
+| OpenAI 兼容 | `openai` | `https://api.openai.com/v1` | 需要 API 密钥 | 适用于实现所需接口的任意服务 |
+| DeepSeek | `deepseek` | `https://api.deepseek.com/v1` | 需要 API 密钥 | 支持 DeepSeek 思考模式和推理强度设置 |
+| Ollama | `ollama` | `http://127.0.0.1:11434/v1` | 可选 | 使用 Ollama 的 OpenAI 兼容接口 |
+| OpenCode Go | `opencode-go` | `https://opencode.ai/inference/go/openai/v1` | API 密钥或 OpenCode CLI 登录 | 使用 OpenAI Chat Completions 接口 |
 
-请求使用 OpenAI 对话补全格式，并通过 `Authorization: Bearer <api-key>` 认证。支持流式响应和普通 JSON 响应。
+选择 OpenCode Go 时，如果 woman 中没有保存 API 密钥，会通过 `opencode auth export` 读取 OpenCode CLI 的当前凭据。需要安装 `opencode` 命令并已登录。也可以通过 `woman model set-key` 设置个人 API 密钥。
+
+### DeepSeek 选项
+
+以下设置仅在提供商为 `deepseek` 时生效：
+
+```bash
+woman model set-thinking enabled        # 或：disabled
+woman model set-effort low              # low | high | max
+```
 
 ### 查看当前配置
 
@@ -86,10 +101,21 @@ woman model show
 示例输出：
 
 ```text
+Provider:     deepseek
 Active Model: <model-name>
-API URL:      https://api.openai.com/v1
+API URL:      https://api.deepseek.com/v1
 API Key:      sk-••••••••abcd
+Thinking:     disabled
 ```
+
+### API 兼容性
+
+所有提供商都使用相对于基础 URL 的以下 OpenAI 格式接口：
+
+- `POST /chat/completions`：用于翻译
+- `GET /models`：用于 `woman model list`
+
+存在 API 密钥时，请求通过 `Authorization: Bearer <api-key>` 认证。Ollama 无需密钥。DeepSeek 仅在提供商为 `deepseek` 时添加思考模式相关字段。OpenCode Go 请求会通过 `User-Agent` 标识 woman，并附带 `x-opencode-session` 请求头。
 
 ## 开发
 
