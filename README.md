@@ -8,7 +8,7 @@
 
 - **🌍 Locale-Aware**: Detects the system locale and only triggers translation when in non-English environments.
 - **🤖 AI-Powered**: Uses LLM APIs to deliver high-quality technical translations.
-- **⚡ Caching Mechanism**: Caches translation results in gzip format to ensure subsequent queries load instantly.
+- **⚡ Caching Mechanism**: Caches translations as uncompressed files so subsequent queries load instantly.
 - **🔧 Smart Formatting**: Automatically inserts `.na` (no adjust) directives to prevent groff from adding awkward extra spaces in CJK text.
 - **📏 CJK Line Wrapping**: Automatically wraps excessively long lines at CJK punctuation marks.
 - **🐟 Fish Shell Completions**: Includes a command-line completion file for the Fish shell.
@@ -55,7 +55,7 @@ The configuration file for woman is located at `~/.local/share/woman/config.json
 woman model list
 
 # Set the active model
-woman model set-model deepseek-v4-flash
+woman model set-model <model-name>
 
 # Set the API key
 woman model set-key your-api-key-here
@@ -63,10 +63,9 @@ woman model set-key your-api-key-here
 # (Optional) Set a custom API URL
 woman model set-url https://api.deepseek.com/v1
 
-# (Optional) DeepSeek V4 thinking mode
-# DeepSeek V4 models reason by default, which makes translation slow and
-# expensive for small pages. Thinking is DISABLED by default in woman.
-# Re-enable it (and optionally tune the effort) if you want it:
+# (Optional) thinking mode for models that support it
+# Thinking is disabled by default because it makes translation slow and
+# expensive for small pages. Enable it and optionally tune the effort:
 woman model set-thinking enabled        # or: disabled
 woman model set-effort low              # low | high | max
 ```
@@ -80,7 +79,7 @@ woman model show
 Example output:
 
 ```
-Active Model: deepseek-v4-flash
+Active Model: <model-name>
 API URL:      https://api.deepseek.com/v1
 API Key:      sk-••••••••abcd
 ```

@@ -8,7 +8,7 @@
 
 - **🌍 语言环境感知**：检测系统语言环境，仅在非英语环境时进行翻译
 - **🤖 AI 驱动翻译**：使用 LLM API 进行高质量的技术文档翻译
-- **⚡ 缓存机制**：翻译结果以 gzip 格式缓存，重复查询即时返回
+- **⚡ 缓存机制**：翻译结果以未压缩文件缓存，重复查询即时返回
 - **🔧 智能格式化**：自动插入 `.na`（不调整）指令，防止 groff 在 CJK 文本中添加额外空格
 - **📏 CJK 自动换行**：在 CJK 标点符号处自动断开过长行
 - **🐟 Fish Shell 补全**：附带 fish shell 的命令补全文件
@@ -55,7 +55,7 @@ woman 的配置文件位于 `~/.local/share/woman/config.json`。
 woman model list
 
 # 设置激活模型
-woman model set-model deepseek-v4-flash
+woman model set-model <model-name>
 
 # 设置 API 密钥
 woman model set-key your-api-key-here
@@ -63,9 +63,9 @@ woman model set-key your-api-key-here
 # （可选）设置自定义 API 地址
 woman model set-url https://api.deepseek.com/v1
 
-# （可选）DeepSeek V4 思考模式
-# DeepSeek V4 模型默认开启思考（reasoning），对翻译小手册页来说又慢又贵。
-# woman 默认已关闭思考；如需开启（或调节思考强度）：
+# （可选）支持该参数的模型的思考模式
+# 思考模式会明显增加翻译耗时和费用，woman 默认关闭；
+# 如需开启（或调节思考强度）：
 woman model set-thinking enabled        # 或：disabled
 woman model set-effort low              # low | high | max
 ```
@@ -79,7 +79,7 @@ woman model show
 示例输出：
 
 ```
-Active Model: deepseek-v4-flash
+Active Model: <model-name>
 API URL:      https://api.deepseek.com/v1
 API Key:      sk-••••••••abcd
 ```
