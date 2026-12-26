@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::ExitCode;
 
 use woman::cache;
 use woman::config;
@@ -12,27 +13,41 @@ use woman::translator;
 
 mod model_commands;
 
-fn main() {
+fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() > 1 && (args[1] == "model" || args[1] == "--model") {
-        model_commands::handle(&args);
-        return;
+        return match model_commands::handle(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
     }
 
+    match run(&args) {
+        Ok(0) => ExitCode::SUCCESS,
+        Ok(code) => ExitCode::from(code as u8),
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &[String]) -> Result<i32, String> {
     let locale = locale::get_target_locale();
     let parsed_args = man_args::parse(&args[1..]);
 
     if args.len() == 1 {
         let err = std::process::Command::new("man").exec();
-        eprintln!("Failed to execute man: {}", err);
-        std::process::exit(1);
+        return Err(format!("Failed to execute man: {}", err));
     }
 
     if locale::is_english_locale(&locale) || parsed_args.bypass {
         let err = std::process::Command::new("man").args(&args[1..]).exec();
-        eprintln!("Failed to execute man: {}", err);
-        std::process::exit(1);
+        return Err(format!("Failed to execute man: {}", err));
     }
 
     let output = {
@@ -57,54 +72,45 @@ fn main() {
         cmd.output()
     };
 
-    let output = match output {
-        Ok(out) => out,
-        Err(e) => {
-            eprintln!("Error executing man -w: {}", e);
-            std::process::exit(1);
-        }
-    };
+    let output = output.map_err(|e| format!("Error executing man -w: {}", e))?;
 
     if !output.status.success() {
         let _ = std::io::stderr().write_all(&output.stderr);
         let _ = std::io::stdout().write_all(&output.stdout);
-        std::process::exit(output.status.code().unwrap_or(1));
+        return Ok(output.status.code().unwrap_or(1));
     }
 
     let paths_str = String::from_utf8_lossy(&output.stdout);
     let original_paths: Vec<&str> = paths_str
         .lines()
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
         .collect();
 
     if original_paths.is_empty() {
-        std::process::exit(0);
+        return Ok(0);
     }
 
     let cfg = config::Config::load();
     if cfg.active_model.is_empty() {
-        eprintln!("Error: Active model is not configured.");
-        eprintln!("Please set it using: woman model set-model <model_name>");
-        std::process::exit(1);
+        return Err(
+            "Error: Active model is not configured.\nPlease set it using: woman model set-model <model_name>"
+                .to_string(),
+        );
     }
     if cfg.api_key.is_empty() {
-        eprintln!("Error: API key is not configured.");
-        eprintln!("Please set it using: woman model set-key <api_key>");
-        std::process::exit(1);
+        return Err(
+            "Error: API key is not configured.\nPlease set it using: woman model set-key <api_key>"
+                .to_string(),
+        );
     }
     let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
 
     let mut translated_paths = Vec::new();
     for path_str in &original_paths {
         let original_path = Path::new(path_str);
-        let cached_path = match cache::path_for(original_path, &locale) {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!("Error: {}", e);
-                std::process::exit(1);
-            }
-        };
+        let cached_path =
+            cache::path_for(original_path, &locale).map_err(|error| format!("Error: {}", error))?;
 
         if !cached_path.exists() {
             eprintln!(
@@ -114,43 +120,32 @@ fn main() {
                 cfg.active_model
             );
 
-            let raw_content = manpage::read(original_path).unwrap_or_else(|e| {
-                eprintln!("Error reading source file: {}", e);
-                std::process::exit(1);
-            });
-
+            let raw_content = manpage::read(original_path)
+                .map_err(|error| format!("Error reading source file: {}", error))?;
             let translated_content =
                 translator::translate_man_page(&raw_content, &locale, &cfg, &api_url)
-                    .unwrap_or_else(|e| {
-                        eprintln!("Error: {}", e);
-                        std::process::exit(1);
-                    });
-
-            if let Err(e) = cache::write(&cached_path, &translated_content) {
-                eprintln!("Error writing cached translation: {}", e);
-                std::process::exit(1);
-            }
+                    .map_err(|error| format!("Error: {}", error))?;
+            cache::write(&cached_path, &translated_content)
+                .map_err(|error| format!("Error writing cached translation: {}", error))?;
         }
 
         translated_paths.push(cached_path);
     }
 
     if parsed_args.path_only {
-        for p in translated_paths {
-            println!("{}", p.to_string_lossy());
+        for path in translated_paths {
+            println!("{}", path.to_string_lossy());
         }
-        std::process::exit(0);
+        return Ok(0);
     }
 
     // Replace the original page operands with translated file paths while
     // preserving man options.
     let mut final_args = parsed_args.forwarded;
-
-    for p in translated_paths {
-        final_args.push(p.to_string_lossy().into_owned());
+    for path in translated_paths {
+        final_args.push(path.to_string_lossy().into_owned());
     }
 
     let err = std::process::Command::new("man").args(&final_args).exec();
-    eprintln!("Failed to execute man: {}", err);
-    std::process::exit(1);
+    Err(format!("Failed to execute man: {}", err))
 }

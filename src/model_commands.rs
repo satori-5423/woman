@@ -1,9 +1,7 @@
-use std::process;
-
 use woman::config::{self, ReasoningEffort, ThinkingMode};
 use woman::models;
 
-pub fn handle(args: &[String]) {
+pub fn handle(args: &[String]) -> Result<(), String> {
     let subcommand = args.get(2).map(|s| s.as_str()).unwrap_or("help");
     match subcommand {
         "list" => cmd_list_models(),
@@ -13,55 +11,50 @@ pub fn handle(args: &[String]) {
         "set-url" => cmd_set_url(args),
         "set-thinking" => cmd_set_thinking(args),
         "set-effort" => cmd_set_effort(args),
-        _ => print_model_help(),
+        _ => {
+            print_model_help();
+            Ok(())
+        }
     }
 }
 
-fn cmd_list_models() {
+fn cmd_list_models() -> Result<(), String> {
     let cfg = config::Config::load();
-
     if cfg.api_key.is_empty() {
-        eprintln!("Error: API key is not configured.");
-        eprintln!("Please set it first: woman model set-key <api_key>");
-        process::exit(1);
+        return Err(
+            "Error: API key is not configured.\nPlease set it first: woman model set-key <api_key>"
+                .to_string(),
+        );
     }
 
     let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
     let provider_name = models::infer_provider_from_model(&cfg.active_model);
+    let provider = models::get_provider(provider_name).ok_or_else(|| {
+        format!(
+            "Error: No model provider found for model '{}'.\nSupported providers: {:?}",
+            cfg.active_model,
+            models::list_providers()
+        )
+    })?;
 
     eprintln!("[woman] Fetching available models from {}...", api_url);
+    println!("Available Models — {}:", provider.name());
 
-    match models::get_provider(provider_name) {
-        Some(provider) => {
-            println!("Available Models — {}:", provider.name());
-            match provider.fetch_models(&cfg.api_key, &api_url) {
-                Ok(model_list) => {
-                    if model_list.is_empty() {
-                        println!("  (no models returned)");
-                    } else {
-                        for m in &model_list {
-                            println!("  * {}", m.id);
-                        }
-                    }
-                }
-                Err(e) => {
-                    eprintln!("Error fetching models: {}", e);
-                    process::exit(1);
-                }
-            }
-        }
-        None => {
-            eprintln!(
-                "Error: No model provider found for model '{}'.",
-                cfg.active_model
-            );
-            eprintln!("Supported providers: {:?}", models::list_providers());
-            process::exit(1);
+    let model_list = provider
+        .fetch_models(&cfg.api_key, &api_url)
+        .map_err(|e| format!("Error fetching models: {}", e))?;
+
+    if model_list.is_empty() {
+        println!("  (no models returned)");
+    } else {
+        for model in model_list {
+            println!("  * {}", model.id);
         }
     }
+    Ok(())
 }
 
-fn cmd_show_config() {
+fn cmd_show_config() -> Result<(), String> {
     let cfg = config::Config::load();
     let api_url = models::resolve_api_url(&cfg.api_url, &cfg.active_model);
 
@@ -77,96 +70,89 @@ fn cmd_show_config() {
     if !cfg.api_url.is_empty() {
         println!("  (custom override)");
     }
-
-    let masked_key = mask_api_key(&cfg.api_key);
-    println!("API Key:      {}", masked_key);
+    println!("API Key:      {}", mask_api_key(&cfg.api_key));
     println!("Thinking:     {}", cfg.thinking.as_str());
     if cfg.thinking == ThinkingMode::Enabled {
         println!("Effort:       {}", cfg.reasoning_effort.as_str());
     }
+    Ok(())
 }
 
-fn cmd_set_model(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the model name.");
-        eprintln!("Usage: woman model set-model <model_name>");
-        process::exit(1);
-    }
+fn cmd_set_model(args: &[String]) -> Result<(), String> {
+    let value = required_value(args, "model name", "woman model set-model <model_name>")?;
     let mut cfg = config::Config::load();
-    cfg.active_model = args[3].clone();
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        process::exit(1);
-    });
+    cfg.active_model = value.to_string();
+    save(&cfg)?;
     println!("Model updated to: {}", cfg.active_model);
+    Ok(())
 }
 
-fn cmd_set_key(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the API key.");
-        eprintln!("Usage: woman model set-key <api_key>");
-        process::exit(1);
-    }
+fn cmd_set_key(args: &[String]) -> Result<(), String> {
+    let value = required_value(args, "API key", "woman model set-key <api_key>")?;
     let mut cfg = config::Config::load();
-    cfg.api_key = args[3].clone();
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        process::exit(1);
-    });
+    cfg.api_key = value.to_string();
+    save(&cfg)?;
     println!("API key updated successfully.");
+    Ok(())
 }
 
-fn cmd_set_url(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the API base URL.");
-        eprintln!("Usage: woman model set-url <api_url>");
-        process::exit(1);
-    }
+fn cmd_set_url(args: &[String]) -> Result<(), String> {
+    let value = required_value(args, "API base URL", "woman model set-url <api_url>")?;
     let mut cfg = config::Config::load();
-    cfg.api_url = args[3].clone();
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        process::exit(1);
-    });
+    cfg.api_url = value.to_string();
+    save(&cfg)?;
     println!("API URL updated to: {}", cfg.api_url);
+    Ok(())
 }
 
-fn cmd_set_thinking(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify 'enabled' or 'disabled'.");
-        eprintln!("Usage: woman model set-thinking <enabled|disabled>");
-        process::exit(1);
-    }
-    let value: ThinkingMode = args[3].parse().unwrap_or_else(|error| {
-        eprintln!("Error: {}.", error);
-        process::exit(1);
-    });
+fn cmd_set_thinking(args: &[String]) -> Result<(), String> {
+    let value = required_value(
+        args,
+        "'enabled' or 'disabled'",
+        "woman model set-thinking <enabled|disabled>",
+    )?;
+    let thinking: ThinkingMode = value
+        .parse()
+        .map_err(|error| format!("Error: {}.", error))?;
     let mut cfg = config::Config::load();
-    cfg.thinking = value;
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        process::exit(1);
-    });
+    cfg.thinking = thinking;
+    save(&cfg)?;
     println!("Thinking mode set to: {}", cfg.thinking.as_str());
+    Ok(())
 }
 
-fn cmd_set_effort(args: &[String]) {
-    if args.len() < 4 {
-        eprintln!("Error: Please specify the reasoning effort.");
-        eprintln!("Usage: woman model set-effort <low|high|max>");
-        process::exit(1);
-    }
-    let value: ReasoningEffort = args[3].parse().unwrap_or_else(|error| {
-        eprintln!("Error: {}.", error);
-        process::exit(1);
-    });
+fn cmd_set_effort(args: &[String]) -> Result<(), String> {
+    let value = required_value(
+        args,
+        "reasoning effort",
+        "woman model set-effort <low|high|max>",
+    )?;
+    let effort: ReasoningEffort = value
+        .parse()
+        .map_err(|error| format!("Error: {}.", error))?;
     let mut cfg = config::Config::load();
-    cfg.reasoning_effort = value;
-    cfg.save().unwrap_or_else(|e| {
-        eprintln!("Error saving config: {}", e);
-        process::exit(1);
-    });
+    cfg.reasoning_effort = effort;
+    save(&cfg)?;
     println!("Reasoning effort set to: {}", cfg.reasoning_effort.as_str());
+    Ok(())
+}
+
+fn required_value<'a>(
+    args: &'a [String],
+    description: &str,
+    usage: &str,
+) -> Result<&'a str, String> {
+    args.get(3).map(String::as_str).ok_or_else(|| {
+        format!(
+            "Error: Please specify the {}.\nUsage: {}",
+            description, usage
+        )
+    })
+}
+
+fn save(cfg: &config::Config) -> Result<(), String> {
+    cfg.save()
+        .map_err(|e| format!("Error saving config: {}", e))
 }
 
 fn print_model_help() {
