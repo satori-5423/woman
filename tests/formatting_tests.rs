@@ -97,6 +97,12 @@ mod insert_no_adjust {
     }
 
     #[test]
+    fn skips_protected_blocks() {
+        let input = ".nf\nliteral line\n.PP\n.SH literal_heading\n.TP\nliteral_after_tp\n.fi\n.EX\nexample line\n.PP\nexample_after_pp\n.EE\n";
+        assert_eq!(insert_no_adjust(input), input);
+    }
+
+    #[test]
     fn works_without_th_header() {
         let input = ".SH NAME\n.P\nsome text\n";
         assert!(insert_no_adjust(input).contains(".P\n.na\n"));
@@ -159,6 +165,24 @@ mod break_long_cjk_lines {
             ".TH TEST 1\n.TS\nallbox;\nl l.\nName\tValue\nalpha\tfirst\n.TE\n.nf\n{no_fill_wide}\n.fi\n"
         );
         assert_eq!(break_long_cjk_lines(&input), input);
+    }
+
+    #[test]
+    fn does_not_split_inline_roff_escapes() {
+        let line = format!("{}\\fB粗体\\fR{}", "文".repeat(37), "字".repeat(30));
+        let input = format!(".TH TEST 1\n.na\n.SH TEST\n.na\n{line}\n");
+        let result = break_long_cjk_lines(&input);
+        assert_eq!(result.matches("\\fB").count(), 1, "result:\n{result}");
+        assert_eq!(result.matches("\\fR").count(), 1, "result:\n{result}");
+    }
+
+    #[test]
+    fn does_not_continue_after_final_wrapped_line() {
+        let line = format!("{}。", "文".repeat(38));
+        let input = format!(".TH TEST 1\n.SH TEST\n.na\n{line}\n.SH NEXT\n");
+        let result = break_long_cjk_lines(&input);
+        assert!(result.contains("。\n.SH NEXT"), "result:\n{result}");
+        assert!(!result.contains("。\\:\\c\n.SH NEXT"), "result:\n{result}");
     }
 
     #[test]

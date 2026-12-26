@@ -7,8 +7,17 @@ use super::roff::{
 
 const MAX_LINE_WIDTH: usize = 76;
 
-fn display_width(text: &str) -> usize {
-    text.chars().map(|c| c.width().unwrap_or(1)).sum()
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnitKind {
+    Text,
+    Space,
+    CjkBreak,
+}
+
+struct Unit<'a> {
+    text: &'a str,
+    width: usize,
+    kind: UnitKind,
 }
 
 fn cjk_continuation(text: &str, next: &str) -> bool {
@@ -32,62 +41,201 @@ fn push_line(result: &mut String, text: &str, no_space_after: bool) {
     result.push('\n');
 }
 
+fn consume_n_chars(input: &str, count: usize) -> Option<usize> {
+    let mut end = 0;
+    let mut chars = input.chars();
+    for _ in 0..count {
+        let ch = chars.next()?;
+        end += ch.len_utf8();
+    }
+    Some(end)
+}
+
+fn consume_escape_argument(after: &str, allow_sign: bool) -> usize {
+    let mut rest = after;
+    let mut consumed = 0;
+
+    if allow_sign && (rest.starts_with('+') || rest.starts_with('-')) {
+        consumed += 1;
+        rest = &rest[1..];
+    }
+
+    let Some(first) = rest.chars().next() else {
+        return consumed;
+    };
+    match first {
+        '[' => {
+            consumed
+                + rest
+                    .find(']')
+                    .map(|position| position + 1)
+                    .unwrap_or(rest.len())
+        }
+        '(' => consumed + 1 + consume_n_chars(&rest[1..], 2).unwrap_or(rest.len() - 1),
+        _ => consumed + first.len_utf8(),
+    }
+}
+
+fn roff_escape_length(input: &str) -> Option<usize> {
+    let mut chars = input.char_indices();
+    let (_, slash) = chars.next()?;
+    if slash != '\\' {
+        return None;
+    }
+    let (code_index, code) = chars.next()?;
+    let after = &input[code_index + code.len_utf8()..];
+
+    let consumed_after = match code {
+        'A' | 'b' | 'B' | 'C' | 'D' | 'h' | 'H' | 'l' | 'L' | 'N' | 'o' | 'R' | 'V' | 'w' | 'X'
+        | 'Z' => {
+            let Some(delimiter) = after.chars().next() else {
+                return Some(code_index + code.len_utf8());
+            };
+            let delimiter_len = delimiter.len_utf8();
+            after[delimiter_len..]
+                .find(delimiter)
+                .map(|position| delimiter_len + position + delimiter_len)
+                .unwrap_or(after.len())
+        }
+        'f' | '*' | 'n' | 'm' | 'M' | 'F' | 'Y' | 'g' | 'k' => {
+            consume_escape_argument(after, false)
+        }
+        's' => consume_escape_argument(after, true),
+        '(' => consume_n_chars(after, 2).unwrap_or(after.len()),
+        '[' => after
+            .find(']')
+            .map(|position| position + 1)
+            .unwrap_or(after.len()),
+        _ => 0,
+    };
+
+    Some(code_index + code.len_utf8() + consumed_after)
+}
+
+fn escape_width(escape: &str) -> usize {
+    match escape.chars().nth(1) {
+        Some('e' | '-' | ' ' | '~' | '0' | '(' | '[' | 't') => 1,
+        _ => 0,
+    }
+}
+
+fn tokenize_line(line: &str) -> Vec<Unit<'_>> {
+    let mut units = Vec::new();
+    let mut index = 0;
+
+    while index < line.len() {
+        let rest = &line[index..];
+        if rest.starts_with('\\') {
+            let length = roff_escape_length(rest)
+                .filter(|length| *length > 0 && *length <= rest.len())
+                .unwrap_or_else(|| {
+                    rest.chars()
+                        .next()
+                        .map(char::len_utf8)
+                        .unwrap_or(rest.len())
+                });
+            let text = &rest[..length];
+            units.push(Unit {
+                text,
+                width: escape_width(text),
+                kind: UnitKind::Text,
+            });
+            index += length;
+            continue;
+        }
+
+        let ch = rest.chars().next().unwrap();
+        let length = ch.len_utf8();
+        let kind = if ch == ' ' {
+            UnitKind::Space
+        } else if is_cjk_break_char(ch) {
+            UnitKind::CjkBreak
+        } else {
+            UnitKind::Text
+        };
+        units.push(Unit {
+            text: &rest[..length],
+            width: ch.width().unwrap_or(1),
+            kind,
+        });
+        index += length;
+    }
+
+    units
+}
+
+fn line_width(line: &str) -> usize {
+    tokenize_line(line).iter().map(|unit| unit.width).sum()
+}
+
+fn join_units(units: &[Unit<'_>]) -> String {
+    let mut output = String::new();
+    for unit in units {
+        output.push_str(unit.text);
+    }
+    output
+}
+
+fn last_break(units: &[Unit<'_>], start: usize, end: usize) -> Option<(usize, bool)> {
+    let mut result = None;
+    for (index, unit) in units.iter().enumerate().take(end + 1).skip(start) {
+        if unit.kind != UnitKind::Text {
+            result = Some((index + 1, unit.kind == UnitKind::CjkBreak));
+        }
+    }
+    result
+}
+
 fn split_long_line(line: &str) -> Vec<(String, bool)> {
+    let units = tokenize_line(line);
     let mut segments = Vec::new();
-    let mut out_line = String::new();
-    let mut out_width = 0usize;
-    let mut last_break_byte = 0usize;
-    let mut last_break_is_cjk = false;
+    let mut start = 0usize;
+    let mut width = 0usize;
+    let mut break_point = None;
 
-    for ch in line.chars() {
-        out_width += ch.width().unwrap_or(1);
-        out_line.push(ch);
-
-        if ch == ' ' || is_cjk_break_char(ch) {
-            last_break_byte = out_line.len();
-            last_break_is_cjk = is_cjk_break_char(ch);
+    for (index, unit) in units.iter().enumerate() {
+        width += unit.width;
+        if unit.kind != UnitKind::Text {
+            break_point = Some((index + 1, unit.kind == UnitKind::CjkBreak));
         }
 
-        if out_width > MAX_LINE_WIDTH && last_break_byte > 0 {
-            let kept = out_line[..last_break_byte].trim_end().to_string();
-            let rest = out_line[last_break_byte..].to_string();
+        if width <= MAX_LINE_WIDTH {
+            continue;
+        }
+
+        if let Some((break_at, is_cjk)) = break_point.take() {
+            let kept = join_units(&units[start..break_at]).trim_end().to_string();
             if !kept.is_empty() {
-                segments.push((kept, last_break_is_cjk));
+                segments.push((kept, is_cjk));
             }
-            out_line = rest;
-            out_width = display_width(&out_line);
-            last_break_byte = 0;
-            last_break_is_cjk = false;
-
-            let mut byte_pos = 0usize;
-            for rc in out_line.chars() {
-                if rc == ' ' || is_cjk_break_char(rc) {
-                    last_break_byte = byte_pos + rc.len_utf8();
-                    last_break_is_cjk = is_cjk_break_char(rc);
-                }
-                byte_pos += rc.len_utf8();
+            start = break_at;
+            if start <= index {
+                width = units[start..=index].iter().map(|unit| unit.width).sum();
+                break_point = last_break(&units, start, index);
+            } else {
+                width = 0;
             }
-        } else if out_width > MAX_LINE_WIDTH {
-            let break_byte = out_line.len() - ch.len_utf8();
-            if break_byte > 0 {
-                let kept = out_line[..break_byte].trim_end().to_string();
-                let rest = out_line[break_byte..].to_string();
-                if !kept.is_empty() {
-                    let no_space = kept.chars().next_back().is_some_and(is_cjk_char)
-                        && rest.trim_start().chars().next().is_some_and(is_cjk_char);
-                    segments.push((kept, no_space));
-                }
-                out_line = rest;
-                out_width = display_width(&out_line);
-                last_break_byte = 0;
-                last_break_is_cjk = false;
+        } else if index > start {
+            let kept = join_units(&units[start..index]).trim_end().to_string();
+            if !kept.is_empty() {
+                let no_space = kept.chars().next_back().is_some_and(is_cjk_char)
+                    && unit.text.chars().next().is_some_and(is_cjk_char);
+                segments.push((kept, no_space));
             }
+            start = index;
+            width = unit.width;
+            break_point = (unit.kind != UnitKind::Text)
+                .then_some((index + 1, unit.kind == UnitKind::CjkBreak));
         }
     }
 
-    if !out_line.is_empty() {
-        segments.push((out_line.trim_end().to_string(), false));
+    if start < units.len() {
+        let tail = join_units(&units[start..]).trim_end().to_string();
+        if !tail.is_empty() {
+            segments.push((tail, false));
+        }
     }
+
     segments
 }
 
@@ -116,17 +264,15 @@ pub fn break_long_cjk_lines(roff: &str) -> String {
                 && !contains_unbreakable_roff_escape(next)
         });
 
-        if display_width(line) <= MAX_LINE_WIDTH {
+        if line_width(line) <= MAX_LINE_WIDTH {
             let no_space = next_plain && cjk_continuation(line, lines[index + 1]);
             push_line(&mut result, line, no_space);
             continue;
         }
 
         let mut segments = split_long_line(line);
-        if let (Some((last, no_space)), Some(next)) = (segments.last_mut(), lines.get(index + 1))
-            && next_plain
-        {
-            *no_space = cjk_continuation(last, next);
+        if let Some((last, no_space)) = segments.last_mut() {
+            *no_space = next_plain && cjk_continuation(last, lines[index + 1]);
         }
         for (segment, no_space) in segments {
             push_line(&mut result, &segment, no_space);
