@@ -117,3 +117,34 @@ fn preserves_long_value_options_and_end_of_options() {
         ["--pager", "less", "--manpath=/tmp/man", "--"]
     );
 }
+
+mod page {
+    use std::io::Write;
+
+    use flate2::Compression;
+    use flate2::write::GzEncoder;
+    use woman::man::page::decode;
+
+    #[test]
+    fn decodes_plain_text() {
+        assert_eq!(
+            decode(b".TH TEST 1\nplain\n").unwrap(),
+            ".TH TEST 1\nplain\n"
+        );
+    }
+
+    #[test]
+    fn decodes_gzip_content() {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b".TH TEST 1\ngzip\n").unwrap();
+        let bytes = encoder.finish().unwrap();
+
+        assert_eq!(decode(&bytes).unwrap(), ".TH TEST 1\ngzip\n");
+    }
+
+    #[test]
+    fn rejects_corrupt_gzip_content() {
+        let error = decode(&[0x1f, 0x8b, 0x08, 0x00, 0xff]).unwrap_err();
+        assert!(error.contains("invalid gzip data"));
+    }
+}

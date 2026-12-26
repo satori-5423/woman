@@ -2,6 +2,7 @@ pub mod formatting;
 pub mod prompt;
 
 mod debug;
+pub mod parse;
 mod request;
 mod response;
 
@@ -10,10 +11,11 @@ use reqwest::blocking::Client;
 use crate::config::Config;
 use crate::models::{self, ModelProvider};
 use debug::{debug_enabled, dump_response_body};
+use parse::extract_translation;
 use request::build_chat_request;
-use response::{extract_translation, read_response_body};
+use response::read_response_body;
 
-/// Translate roff content into `locale` using the configured chat endpoint.
+// Translate roff content into `locale` using the configured chat endpoint.
 pub fn translate_man_page(
     content: &str,
     locale: &str,

@@ -63,20 +63,3 @@ impl FromStr for ReasoningEffort {
 }
 
 pub const DEFAULT_OLLAMA_CONTEXT: u32 = 16_384;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_option_values() {
-        assert_eq!(
-            "enabled".parse::<ThinkingMode>().unwrap(),
-            ThinkingMode::Enabled
-        );
-        assert_eq!(
-            "MAX".parse::<ReasoningEffort>().unwrap(),
-            ReasoningEffort::Max
-        );
-    }
-}

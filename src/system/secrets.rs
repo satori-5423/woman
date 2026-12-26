@@ -19,7 +19,7 @@ fn clear_args(provider: &str) -> [&str; 5] {
     ["clear", "service", SERVICE, "provider", provider]
 }
 
-/// Store an API key in the system keyring.
+// Store an API key in the system keyring.
 pub fn set_api_key(provider: &str, api_key: &str) -> Result<(), String> {
     if api_key.is_empty() {
         return clear_api_key(provider);
@@ -59,7 +59,7 @@ pub fn set_api_key(provider: &str, api_key: &str) -> Result<(), String> {
     }
 }
 
-/// Look up an API key in the system keyring.
+// Look up an API key in the system keyring.
 pub fn get_api_key(provider: &str) -> Result<Option<String>, String> {
     let output = match Command::new(secret_tool())
         .args(lookup_args(provider))
@@ -93,7 +93,7 @@ pub fn get_api_key(provider: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Remove an API key from the system keyring.
+// Remove an API key from the system keyring.
 pub fn clear_api_key(provider: &str) -> Result<(), String> {
     let output = match Command::new(secret_tool())
         .args(clear_args(provider))

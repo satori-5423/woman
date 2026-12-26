@@ -1,4 +1,4 @@
-/// Build the translation system prompt for `locale`.
+// Build the translation system prompt for `locale`.
 pub fn build_system_prompt(locale: &str) -> String {
     format!(
         "Translate an English Unix manual page into the language for locale \"{locale}\".\n\n\

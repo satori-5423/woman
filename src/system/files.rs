@@ -3,9 +3,9 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Write a file atomically via a temporary file in the same directory.
-///
-/// When `private` is true, the file is created with owner-only permissions.
+// Write a file atomically via a temporary file in the same directory.
+//
+// When `private` is true, the file is created with owner-only permissions.
 pub fn write_atomic(path: &Path, content: &[u8], private: bool) -> Result<(), String> {
     let parent = path
         .parent()

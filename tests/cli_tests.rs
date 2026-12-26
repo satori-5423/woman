@@ -4,6 +4,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+mod common;
+
+use common::temp_dir;
 use woman::config::{Config, ReasoningEffort, ThinkingMode};
 
 fn prepare_secret_tool(root: &Path) -> (PathBuf, PathBuf) {
@@ -86,10 +89,6 @@ fn set_key_reads_from_stdin() {
     );
 
     fs::remove_dir_all(&root).unwrap();
-}
-
-fn temp_dir(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("woman-cli-test-{}-{}", std::process::id(), name))
 }
 
 #[test]
@@ -281,6 +280,8 @@ fn creates_config_and_ignores_legacy_location() {
     let config_path = root.join("config/woman/config.json");
     let created: Config = serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
     assert_eq!(created, Config::default());
+    let mode = fs::metadata(&config_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
 
     fs::remove_dir_all(&root).unwrap();
 }

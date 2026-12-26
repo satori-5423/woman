@@ -67,20 +67,3 @@ pub fn fetch_http_models(api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>,
 
     Ok(parsed.data)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn builds_endpoint_urls() {
-        assert_eq!(
-            chat_completions_url("https://example.invalid/v1/"),
-            "https://example.invalid/v1/chat/completions"
-        );
-        assert_eq!(
-            models_url("https://example.invalid/v1/"),
-            "https://example.invalid/v1/models"
-        );
-    }
-}

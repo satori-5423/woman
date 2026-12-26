@@ -12,13 +12,13 @@ pub struct Config {
     pub provider: String,
     pub active_model: String,
     pub api_url: String,
-    /// DeepSeek-specific thinking mode.
+    // DeepSeek-specific thinking mode.
     #[serde(default)]
     pub thinking: ThinkingMode,
-    /// DeepSeek-specific reasoning effort, used only when thinking is enabled.
+    // DeepSeek-specific reasoning effort, used only when thinking is enabled.
     #[serde(default)]
     pub reasoning_effort: ReasoningEffort,
-    /// Ollama context window size.
+    // Ollama context window size.
     #[serde(default = "default_ollama_context")]
     pub ollama_context: u32,
 }
@@ -45,7 +45,7 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Load the config file, creating a default one if it does not exist.
+    // Load the config file, creating a default one if it does not exist.
     pub fn load() -> Self {
         let default_config = Config::default();
 
@@ -132,7 +132,7 @@ impl Config {
         config
     }
 
-    /// Write atomically with owner-only permissions.
+    // Write atomically with owner-only permissions.
     pub fn save(&self) -> Result<(), String> {
         self.save_to(&get_config_path()?)
     }
@@ -146,78 +146,4 @@ impl Config {
 
 fn get_config_path() -> Result<PathBuf, String> {
     paths::config_file()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_roundtrip() {
-        let cfg = Config {
-            provider: "deepseek".to_string(),
-            active_model: "test-model".to_string(),
-            api_url: "https://example.invalid/v1".to_string(),
-            thinking: ThinkingMode::Enabled,
-            reasoning_effort: ReasoningEffort::High,
-            ..Config::default()
-        };
-        let json = serde_json::to_string(&cfg).unwrap();
-        let back: Config = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, cfg);
-    }
-
-    #[test]
-    fn test_loads_existing_config_without_provider() {
-        let cfg: Config = serde_json::from_str(
-            r#"{"active_model":"test-model","api_url":"","thinking":"enabled","reasoning_effort":"high"}"#,
-        )
-        .unwrap();
-        assert_eq!(cfg.provider, "openai");
-        assert_eq!(cfg.thinking, ThinkingMode::Enabled);
-        assert_eq!(cfg.reasoning_effort, ReasoningEffort::High);
-    }
-
-    #[test]
-    fn test_defaults_for_missing_optional_fields() {
-        let cfg: Config =
-            serde_json::from_str(r#"{"active_model":"test-model","api_url":""}"#).unwrap();
-        assert_eq!(cfg.provider, "openai");
-        assert_eq!(cfg.thinking, ThinkingMode::Disabled);
-        assert_eq!(cfg.reasoning_effort, ReasoningEffort::Low);
-        assert_eq!(cfg.ollama_context, DEFAULT_OLLAMA_CONTEXT);
-    }
-
-    #[test]
-    fn test_save_is_atomic_and_private() {
-        let root = std::env::temp_dir().join(format!(
-            "woman-config-test-{}-{}",
-            std::process::id(),
-            "save"
-        ));
-        let path = root.join("config.json");
-        let _ = fs::remove_dir_all(&root);
-
-        let cfg = Config {
-            provider: "ollama".to_string(),
-            active_model: "test-model".to_string(),
-            api_url: "http://127.0.0.1:11434/v1".to_string(),
-            thinking: ThinkingMode::Disabled,
-            reasoning_effort: ReasoningEffort::Low,
-            ollama_context: 8192,
-        };
-        cfg.save_to(&path).unwrap();
-
-        let saved: Config = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(saved, cfg);
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600);
-        }
-
-        fs::remove_dir_all(&root).unwrap();
-    }
 }

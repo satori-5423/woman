@@ -138,6 +138,16 @@ fn adds_deepseek_options_only_for_deepseek_provider() {
             assert_eq!(body["reasoning_effort"], "high");
         },
     );
+
+    mock_translation(
+        "deepseek",
+        "test-key",
+        |_| {},
+        |_, body| {
+            assert_eq!(body["thinking"]["type"], "disabled");
+            assert!(body.get("reasoning_effort").is_none());
+        },
+    );
 }
 
 #[test]

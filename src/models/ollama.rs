@@ -128,29 +128,8 @@ pub fn translate(
     Ok(parsed.message.content)
 }
 
-fn native_chat_url(api_url: &str) -> String {
+pub fn native_chat_url(api_url: &str) -> String {
     let base = api_url.trim().trim_end_matches('/');
     let base = base.strip_suffix("/v1").unwrap_or(base);
     format!("{}/api/chat", base.trim_end_matches('/'))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn derives_native_chat_url() {
-        assert_eq!(
-            native_chat_url("http://127.0.0.1:11434/v1"),
-            "http://127.0.0.1:11434/api/chat"
-        );
-        assert_eq!(
-            native_chat_url("http://ollama.example:11434/v1/"),
-            "http://ollama.example:11434/api/chat"
-        );
-        assert_eq!(
-            native_chat_url("http://ollama.example:11434"),
-            "http://ollama.example:11434/api/chat"
-        );
-    }
 }

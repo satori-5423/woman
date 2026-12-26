@@ -1,4 +1,4 @@
-//! Core types for the `woman` binary and its integration tests.
+// Core types for the `woman` binary and its integration tests.
 
 pub mod cache;
 pub mod cli;

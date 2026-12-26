@@ -75,3 +75,48 @@ fn selects_locale_from_environment() {
     assert_eq!(skip_empty, "zh_CN.UTF-8");
     assert_eq!(precedence, "ja_JP.UTF-8");
 }
+
+mod paths {
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    use woman::system::paths::resolve_dir;
+
+    #[test]
+    fn uses_absolute_xdg_directory() {
+        let path = resolve_dir(
+            Some(OsString::from("/tmp/data")),
+            Some(OsString::from("/home/user")),
+            ".local/share",
+        )
+        .unwrap();
+        assert_eq!(path, PathBuf::from("/tmp/data/woman"));
+    }
+
+    #[test]
+    fn falls_back_to_home_directory() {
+        let cache = resolve_dir(None, Some(OsString::from("/home/user")), ".cache").unwrap();
+        assert_eq!(cache, PathBuf::from("/home/user/.cache/woman"));
+
+        let config = resolve_dir(None, Some(OsString::from("/home/user")), ".config").unwrap();
+        assert_eq!(config, PathBuf::from("/home/user/.config/woman"));
+    }
+
+    #[test]
+    fn ignores_empty_and_relative_xdg_directories() {
+        for value in [OsString::new(), OsString::from("relative/path")] {
+            let path = resolve_dir(
+                Some(value),
+                Some(OsString::from("/home/user")),
+                ".local/share",
+            )
+            .unwrap();
+            assert_eq!(path, PathBuf::from("/home/user/.local/share/woman"));
+        }
+    }
+
+    #[test]
+    fn fails_without_xdg_or_home() {
+        assert!(resolve_dir(None, None, ".cache").is_err());
+    }
+}

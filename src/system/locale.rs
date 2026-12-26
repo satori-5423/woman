@@ -1,4 +1,4 @@
-/// Return the target locale from `LC_ALL`, `LC_MESSAGES`, or `LANG`.
+// Return the target locale from `LC_ALL`, `LC_MESSAGES`, or `LANG`.
 pub fn get_target_locale() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -6,7 +6,7 @@ pub fn get_target_locale() -> String {
         .unwrap_or_else(|| "C".to_string())
 }
 
-/// Match `C`, `POSIX`, and English locales.
+// Match `C`, `POSIX`, and English locales.
 pub fn is_english_locale(locale: &str) -> bool {
     let normalized = locale.split(['.', '@']).next().unwrap_or(locale);
     let language = normalized.split(['_', '-']).next().unwrap_or(normalized);

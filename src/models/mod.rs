@@ -107,7 +107,7 @@ pub(crate) fn optional_api_key(configured_key: &str) -> String {
     configured_key.trim().to_string()
 }
 
-/// Use the configured URL when present, otherwise the provider default.
+// Use the configured URL when present, otherwise the provider default.
 pub fn resolve_api_url(provider: &dyn ModelProvider, configured_url: &str) -> String {
     let configured = configured_url.trim().trim_end_matches('/');
     if configured.is_empty() {
@@ -125,54 +125,5 @@ pub fn resolve_api_key(provider: &dyn ModelProvider) -> Result<String, String> {
             Ok(api_key) => Ok(api_key),
             Err(_) => Err(error),
         },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn resolves_provider_ids_aliases_and_default_urls() {
-        let cases = [
-            ("openai", "openai", "https://api.openai.com/v1"),
-            ("openai-compatible", "openai", "https://api.openai.com/v1"),
-            ("deepseek", "deepseek", "https://api.deepseek.com/v1"),
-            ("ollama", "ollama", "http://127.0.0.1:11434/v1"),
-            (
-                "opencode-go",
-                "opencode-go",
-                "https://opencode.ai/inference/go/openai/v1",
-            ),
-            ("opencode", "opencode", ""),
-        ];
-
-        for (input, id, default_url) in cases {
-            let provider = resolve_provider(input).unwrap();
-            assert_eq!(provider.id(), id);
-            assert_eq!(provider.default_api_url(), default_url);
-            assert_eq!(resolve_api_url(provider, ""), default_url);
-        }
-
-        let ollama = resolve_provider("ollama").unwrap();
-        assert_eq!(
-            resolve_api_url(ollama, " http://gpu:11434/v1/ "),
-            "http://gpu:11434/v1"
-        );
-        assert!(resolve_provider("unknown").is_err());
-    }
-
-    #[test]
-    fn resolves_provider_api_keys() {
-        let openai = resolve_provider("openai").unwrap();
-        let deepseek = resolve_provider("deepseek").unwrap();
-        let ollama = resolve_provider("ollama").unwrap();
-        let opencode = resolve_provider("opencode").unwrap();
-
-        assert_eq!(openai.resolve_api_key("configured").unwrap(), "configured");
-        assert_eq!(ollama.resolve_api_key("").unwrap(), "");
-        assert_eq!(opencode.resolve_api_key("").unwrap(), "");
-        assert!(openai.resolve_api_key("").is_err());
-        assert!(deepseek.resolve_api_key("").is_err());
     }
 }

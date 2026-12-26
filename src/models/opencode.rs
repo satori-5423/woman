@@ -1,7 +1,8 @@
 use std::process::Command;
 
-use serde_json::Value;
-
+use super::opencode_cli::{
+    extract_session_id, model_selector, parse_models_output, parse_run_output,
+};
 use super::{ModelInfo, ModelProvider, Transport};
 use crate::config::Config;
 use crate::translation::prompt;
@@ -89,111 +90,6 @@ fn list_models() -> Result<Vec<ModelInfo>, String> {
     Ok(parse_models_output(&output.stdout))
 }
 
-fn parse_models_output(stdout: &[u8]) -> Vec<ModelInfo> {
-    let text = String::from_utf8_lossy(stdout);
-    let mut models = Vec::new();
-
-    for line in text.lines() {
-        let line = line.trim();
-        let Some(id) = line.strip_prefix("opencode/") else {
-            continue;
-        };
-        if id.is_empty() {
-            continue;
-        }
-        models.push(ModelInfo {
-            id: id.to_string(),
-            object: "model".to_string(),
-            owned_by: "opencode".to_string(),
-        });
-    }
-
-    models
-}
-
-fn model_selector(model: &str) -> String {
-    if model.starts_with("opencode/") {
-        model.to_string()
-    } else {
-        format!("opencode/{model}")
-    }
-}
-
-fn extract_session_id(stdout: &[u8]) -> Option<String> {
-    String::from_utf8_lossy(stdout)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find_map(|event| {
-            event
-                .get("sessionID")
-                .and_then(Value::as_str)
-                .filter(|session_id| !session_id.is_empty())
-                .map(str::to_string)
-        })
-}
-
-fn parse_run_output(stdout: &[u8], success: bool, stderr: &[u8]) -> Result<String, String> {
-    let text = String::from_utf8_lossy(stdout);
-    let mut current_part_id: Option<String> = None;
-    let mut current_text = String::new();
-    let mut final_text = String::new();
-
-    for line in text.lines() {
-        let Ok(event) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-
-        match event.get("type").and_then(Value::as_str) {
-            Some("step_start") => {
-                current_part_id = None;
-                current_text.clear();
-            }
-            Some("text") => {
-                let Some(part) = event.get("part") else {
-                    continue;
-                };
-                let part_id = part.get("id").and_then(Value::as_str).map(str::to_string);
-                let part_text = part.get("text").and_then(Value::as_str).unwrap_or("");
-
-                if part_id.is_some() && part_id == current_part_id {
-                    current_text = part_text.to_string();
-                } else {
-                    current_text.push_str(part_text);
-                    current_part_id = part_id;
-                }
-            }
-            Some("step_finish") => {
-                if !current_text.trim().is_empty() {
-                    final_text = current_text.trim().to_string();
-                }
-                current_part_id = None;
-                current_text.clear();
-            }
-            _ => {}
-        }
-    }
-
-    if final_text.is_empty() && !current_text.trim().is_empty() {
-        final_text = current_text.trim().to_string();
-    }
-
-    if !success {
-        let stderr = String::from_utf8_lossy(stderr);
-        let stderr = stderr.trim();
-        return Err(if stderr.is_empty() {
-            "OpenCode CLI failed without an error message".to_string()
-        } else {
-            format!("OpenCode CLI failed: {}", stderr)
-        });
-    }
-
-    if final_text.is_empty() {
-        Err("OpenCode CLI returned no text".to_string())
-    } else {
-        Ok(final_text)
-    }
-}
-
 fn cleanup_session(session_id: &str) {
     match Command::new("opencode")
         .args(["session", "delete", session_id])
@@ -214,47 +110,5 @@ fn cleanup_session(session_id: &str) {
                 session_id, error
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_models_for_opencode_provider_only() {
-        let output = b"opencode-go/deepseek-v4.1-flash\nopencode/deepseek-v4.1-flash-free\nopencode/mimo-v2.6-flash-free\n";
-        let ids: Vec<_> = parse_models_output(output)
-            .into_iter()
-            .map(|model| model.id)
-            .collect();
-        assert_eq!(ids, ["deepseek-v4.1-flash-free", "mimo-v2.6-flash-free"]);
-    }
-
-    #[test]
-    fn builds_model_selector() {
-        assert_eq!(model_selector("test-model"), "opencode/test-model");
-        assert_eq!(model_selector("opencode/test-model"), "opencode/test-model");
-    }
-
-    #[test]
-    fn parses_run_events_and_uses_last_step() {
-        let stdout = br#"{"type":"step_start","sessionID":"ses_test","part":{}}
-{"type":"text","sessionID":"ses_test","part":{"id":"part_1","text":"intermediate"}}
-{"type":"step_finish","sessionID":"ses_test","part":{"reason":"tool-calls"}}
-{"type":"step_start","sessionID":"ses_test","part":{}}
-{"type":"text","sessionID":"ses_test","part":{"id":"part_2","text":"final "}}
-{"type":"text","sessionID":"ses_test","part":{"id":"part_2","text":"final text"}}
-{"type":"step_finish","sessionID":"ses_test","part":{"reason":"stop"}}
-"#;
-
-        assert_eq!(extract_session_id(stdout).as_deref(), Some("ses_test"));
-        assert_eq!(parse_run_output(stdout, true, b"").unwrap(), "final text");
-    }
-
-    #[test]
-    fn reports_cli_failure() {
-        let error = parse_run_output(b"", false, b"authentication required").unwrap_err();
-        assert!(error.contains("authentication required"));
     }
 }
