@@ -36,12 +36,7 @@ impl ModelProvider for OpenCode {
     }
 
     fn credential_hint(&self, _configured_key: &str) -> Option<&'static str> {
-        Command::new("opencode")
-            .arg("--version")
-            .output()
-            .map(|output| output.status.success())
-            .unwrap_or(false)
-            .then_some("<OpenCode CLI>")
+        super::opencode_cli::is_available().then_some("<OpenCode CLI>")
     }
 }
 
