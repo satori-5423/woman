@@ -49,6 +49,15 @@ Make sure `~/.local/bin` is in your `PATH`.
 cp completions/woman.fish ~/.config/fish/completions/
 ```
 
+## Help
+
+`woman --help` opens woman's built-in manual page in `man`. Chinese locales show the Chinese page; all other locales show the English page. The same help is available for model commands, for example `woman model --help` or `woman model set-key --help`.
+
+```bash
+woman --help
+woman --version
+```
+
 ## Retranslating Pages
 
 Cached translations are reused by default. Use `--retranslate` to ignore the cache, translate again, and overwrite the cached page:

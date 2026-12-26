@@ -247,6 +247,58 @@ fn validates_extra_arguments_and_unknown_subcommands() {
 }
 
 #[test]
+fn prints_woman_version() {
+    let root = temp_dir("version");
+    let _ = fs::remove_dir_all(&root);
+
+    for flag in ["--version", "-V"] {
+        let output = run(&root, &[flag]);
+        assert!(output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            format!("woman {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}
+
+fn run_help(root: &Path, args: &[&str], locale: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_woman"))
+        .args(args)
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("XDG_CACHE_HOME", root.join("cache"))
+        .env("LC_ALL", locale)
+        .env("LANG", locale)
+        .env("MANPAGER", "cat")
+        .env("PAGER", "cat")
+        .env("MANWIDTH", "100")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn help_opens_localized_man_page() {
+    for (locale, file_name) in [("zh_CN.UTF-8", "woman.zh_CN.1"), ("C", "woman.en.1")] {
+        let root = temp_dir(&format!("help-{}", locale.replace('.', "-")));
+        let _ = fs::remove_dir_all(&root);
+
+        let output = run_help(&root, &["--help"], locale);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(!output.stdout.is_empty());
+        assert!(root.join("cache/woman/docs").join(file_name).exists());
+
+        let output = run_help(&root, &["model", "set-model", "--help"], locale);
+        assert!(output.status.success());
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+#[test]
 fn model_commands_require_values() {
     let root = temp_dir("missing");
     let _ = fs::remove_dir_all(&root);

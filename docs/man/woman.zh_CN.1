@@ -1,0 +1,198 @@
+.TH WOMAN 1 "2026年12月" "woman" "用户命令"
+.SH 名称
+woman \- 翻译并显示手册页
+.SH 简介
+.B woman
+.RI [ man选项 ]
+.RI [ 章节 ]
+.IR 页面 ...
+.br
+.B woman
+.B \-\-retranslate
+.RI [ man选项 ]
+.RI [ 章节 ]
+.IR 页面 ...
+.br
+.B woman
+.B model
+.I 子命令
+.RI [ 参数 ]
+.br
+.BR woman " \-\-help"
+.br
+.BR woman " \-\-version"
+.SH 描述
+.B woman
+是
+.BR man (1)
+的替代命令，通过兼容 OpenAI 格式的接口将英文手册页翻译成用户语言。
+.PP
+在非英语语言环境下，
+.B woman
+会定位原始英文手册页，使用所选提供商翻译正文，将结果写入缓存，再交给
+.BR man (1)
+显示。翻译片段会保留原始命令名、选项、语法和示例。
+.PP
+roff 宏、行内转义、表格、原样输出块和页面布局由
+.B woman
+处理。无法安全处理的区块和受保护区块保持原样。
+.SH 选项
+以下选项由
+.B woman
+自身处理：
+.TP
+.B \-\-retranslate
+忽略已有译文缓存，重新翻译，并在成功后覆盖缓存文件。
+.TP
+.BR \-h ", " \-\-help
+通过
+.BR man (1)
+打开本手册页。中文语言环境显示中文页，其他语言环境显示英文页。
+.TP
+.BR \-V ", " \-\-version
+输出版本号并退出。
+.PP
+其余初始化和显示选项会原样传给
+.BR man (1)。
+例如
+.BR \-w ", " \-\-where " 和 " \-\-path
+输出译文路径，分页器、输出设备、区域设置和章节选项由
+.BR man (1)
+处理。完整选项列表请参见
+.BR man (1)。
+.SH 模型命令
+.TP
+.B model list
+从当前提供商获取可用模型并输出，同时将模型 ID 写入缓存，供 Fish 补全
+.B "model set-model"
+使用。
+.TP
+.B model show
+显示当前提供商、模型、API URL、凭据状态和提供商专用设置。
+.TP
+.BI "model set-provider " provider
+选择提供商：
+.BR openai "、 " deepseek "、 " ollama "、 " opencode-go " 或 " opencode 。
+切换提供商会重置当前模型、API URL 和提供商专用设置。
+.TP
+.BI "model set-model " model
+设置当前模型 ID。传入空字符串可清除当前模型。
+.TP
+.BI "model set-key " "[key]"
+通过
+.BR secret-tool (1)
+将当前提供商的 API 密钥保存到系统密钥环。省略
+.I key
+时从标准输入读取。传入空字符串可删除当前提供商的密钥。
+.TP
+.BI "model set-url " url
+为当前提供商设置自定义 API 基础 URL。传入空字符串可恢复提供商默认地址。
+.TP
+.BI "model set-thinking " "enabled|disabled"
+启用或关闭思考模式。仅适用于
+.B deepseek
+提供商。
+.TP
+.BI "model set-effort " "low|high|max"
+设置 DeepSeek 推理强度。仅适用于
+.B deepseek
+提供商。
+.TP
+.BI "model set-context " tokens
+设置 Ollama 上下文窗口大小，默认值为 16384，最小值为 1024。仅适用于
+.B ollama
+提供商。
+.SH 提供商
+所有 HTTP 提供商均使用兼容 OpenAI 的对话补全接口。
+.TP
+.B openai
+通用 OpenAI 兼容接口，默认基础 URL 为
+.IR https://api.openai.com/v1 。
+.TP
+.B deepseek
+DeepSeek 接口，默认基础 URL 为
+.IR https://api.deepseek.com/v1 。
+同时支持
+.B model set-thinking
+和
+.BR "model set-effort" 。
+.TP
+.B ollama
+本地 Ollama 接口，默认基础 URL 为
+.IR http://127.0.0.1:11434/v1 。
+API 密钥可选。翻译使用 Ollama 原生对话接口，并关闭思考输出。
+.TP
+.B opencode-go
+OpenCode Go 接口，默认基础 URL 为
+.IR https://opencode.ai/inference/go/openai/v1 。
+如果没有保存 API 密钥，则使用当前 OpenCode CLI 凭据。
+.TP
+.B opencode
+通过本机 OpenCode CLI 调用模型。为翻译创建的临时 OpenCode 会话会在使用后删除。
+.SH 文件
+.TP
+.I $XDG_CONFIG_HOME/woman/config.json
+配置文件，默认位于
+.IR ~/.config/woman/config.json 。
+.TP
+.I $XDG_DATA_HOME/woman/translations/
+译文缓存，默认位于
+.IR ~/.local/share/woman/translations/ 。
+.TP
+.I $XDG_CACHE_HOME/woman/models.txt
+供 Fish 补全使用的模型列表缓存，默认位于
+.IR ~/.cache/woman/models.txt 。
+.SH 环境变量
+.TP
+.B XDG_CONFIG_HOME
+配置文件的基础目录。
+.TP
+.B XDG_DATA_HOME
+译文和调试数据的基础目录。
+.TP
+.B XDG_CACHE_HOME
+模型列表和帮助页面缓存的基础目录。
+.TP
+.B WOMAN_DEBUG
+设置为
+.B 1
+或
+.B true
+时输出耗时诊断并保存原始 API 响应，用于调试。
+.TP
+.BR LC_ALL "、" LC_MESSAGES "、" LANG
+语言环境选择。
+中文环境显示中文帮助页，英文及其他语言环境显示英文帮助页。
+.SH 示例
+翻译并显示手册页：
+.PP
+.RS 4
+.B woman ls
+.RE
+.PP
+忽略已有缓存并重新翻译：
+.PP
+.RS 4
+.B woman \-\-retranslate ls
+.RE
+.PP
+配置 DeepSeek 并选择模型：
+.PP
+.RS 4
+.B woman model set-provider deepseek
+.br
+.B printf '%s' "$DEEPSEEK_API_KEY" | woman model set-key
+.br
+.B woman model set-model deepseek\-flash
+.RE
+.PP
+使用 OpenCode Go：
+.PP
+.RS 4
+.B woman model set-provider opencode\-go
+.br
+.B woman model set-model deepseek\-v4.1\-flash
+.RE
+.SH 参见
+.BR man (1),
+.BR secret-tool (1)

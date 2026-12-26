@@ -4,13 +4,23 @@ mod set;
 mod show;
 
 use crate::config;
-use crate::models;
+use crate::docs;
 
 pub fn handle(args: &[String]) -> Result<(), String> {
     let Some(subcommand) = args.get(2).map(|s| s.as_str()) else {
-        print_model_help();
+        docs::open_help()?;
         return Ok(());
     };
+
+    if subcommand == "help"
+        || args[2..]
+            .iter()
+            .take_while(|arg| arg.as_str() != "--")
+            .any(|arg| matches!(arg.as_str(), "-h" | "--help"))
+    {
+        docs::open_help()?;
+        return Ok(());
+    }
 
     match subcommand {
         "list" => {
@@ -49,11 +59,6 @@ pub fn handle(args: &[String]) -> Result<(), String> {
             warn_extra_args(args, 4);
             set::set_context(args)
         }
-        "help" | "-h" | "--help" => {
-            warn_extra_args(args, 3);
-            print_model_help();
-            Ok(())
-        }
         _ => Err(format!(
             "Error: unknown model subcommand '{}'. Run `woman model help`.",
             subcommand
@@ -86,18 +91,4 @@ fn required_value<'a>(
 fn save(cfg: &config::Config) -> Result<(), String> {
     cfg.save()
         .map_err(|e| format!("Error saving config: {}", e))
-}
-
-fn print_model_help() {
-    let providers = models::provider_ids().join("|");
-    println!("woman model management commands:");
-    println!("  woman model list                  List available models");
-    println!("  woman model show                  Show current configuration");
-    println!("  woman model set-provider <name>   Set provider: {providers}");
-    println!("  woman model set-model <name>      Set the active model name");
-    println!("  woman model set-key [key]         Store the API key (reads stdin if omitted)");
-    println!("  woman model set-url <url>         Set the API base URL");
-    println!("  woman model set-thinking <mode>   Set DeepSeek thinking: enabled|disabled");
-    println!("  woman model set-effort <level>    Set DeepSeek reasoning effort: low|high|max");
-    println!("  woman model set-context <tokens>  Set Ollama context length");
 }

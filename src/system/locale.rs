@@ -6,11 +6,20 @@ pub fn get_target_locale() -> String {
         .unwrap_or_else(|| "C".to_string())
 }
 
+fn language(locale: &str) -> &str {
+    let normalized = locale.split(['.', '@']).next().unwrap_or(locale);
+    normalized.split(['_', '-']).next().unwrap_or(normalized)
+}
+
 // Match `C`, `POSIX`, and English locales.
 pub fn is_english_locale(locale: &str) -> bool {
-    let normalized = locale.split(['.', '@']).next().unwrap_or(locale);
-    let language = normalized.split(['_', '-']).next().unwrap_or(normalized);
+    let language = language(locale);
     language.eq_ignore_ascii_case("c")
         || language.eq_ignore_ascii_case("posix")
         || language.eq_ignore_ascii_case("en")
+}
+
+// Match Chinese locales.
+pub fn is_chinese_locale(locale: &str) -> bool {
+    language(locale).eq_ignore_ascii_case("zh")
 }

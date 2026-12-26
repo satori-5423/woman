@@ -1,0 +1,228 @@
+.TH WOMAN 1 "December 2026" "woman" "User Commands"
+.SH NAME
+woman \- translate and display manual pages
+.SH SYNOPSIS
+.B woman
+.RI [ man-options ]
+.RI [ section ]
+.IR page ...
+.br
+.B woman
+.B \-\-retranslate
+.RI [ man-options ]
+.RI [ section ]
+.IR page ...
+.br
+.B woman
+.B model
+.I subcommand
+.RI [ arguments ]
+.br
+.BR woman " \-\-help"
+.br
+.BR woman " \-\-version"
+.SH DESCRIPTION
+.B woman
+is a replacement for
+.BR man (1)
+that translates English manual pages into the user's language with an
+OpenAI-compatible API.
+.PP
+In a non-English locale,
+.B woman
+locates the original English page, translates its prose with the selected
+provider, stores the result in a cache, and displays it with
+.BR man (1).
+Translation segments preserve the original command names, options, syntax,
+and examples.
+.PP
+Roff macros, inline escapes, tables, no-fill blocks, and page layout are
+handled by
+.BR woman .
+Ambiguous or protected blocks are left unchanged.
+.SH OPTIONS
+The following options are specific to
+.BR woman :
+.TP
+.B \-\-retranslate
+Ignore an existing cached translation, translate again, and overwrite the
+cached page after a successful translation.
+.TP
+.BR \-h ", " \-\-help
+Display this manual page with
+.BR man (1).
+The page language is selected from the locale: Chinese locales use the
+Chinese page; other locales use the English page.
+.TP
+.BR \-V ", " \-\-version
+Print the version of
+.B woman
+and exit.
+.PP
+Other initialization and display options are passed through to
+.BR man (1).
+For example,
+.BR \-w ", " \-\-where ", and " \-\-path
+print translated page paths, and pager, output-device, locale, and section
+options are handled by
+.BR man (1).
+See
+.BR man (1)
+for the full list of inherited options.
+.SH MODEL COMMANDS
+.TP
+.B model list
+Fetch available models from the active provider, print them, and store the
+model identifiers in the cache for Fish completion of
+.BR "model set-model" .
+.TP
+.B model show
+Show the active provider, model, API URL, credential status, and
+provider-specific settings.
+.TP
+.BI "model set-provider " provider
+Select a provider: 
+.BR openai ", " deepseek ", " ollama ", " opencode-go ", or " opencode .
+Changing the provider resets the active model, API URL, and
+provider-specific settings.
+.TP
+.BI "model set-model " model
+Set the active model identifier.
+An empty value clears the active model.
+.TP
+.BI "model set-key " "[key]"
+Store the API key for the active provider in the system keyring through
+.BR secret-tool (1).
+If
+.I key
+is omitted, the key is read from standard input.
+An empty value removes the stored key for the active provider.
+.TP
+.BI "model set-url " url
+Set a custom API base URL for the active provider.
+An empty value restores the provider default.
+.TP
+.BI "model set-thinking " "enabled|disabled"
+Enable or disable thinking mode.
+This setting is available only for the
+.B deepseek
+provider.
+.TP
+.BI "model set-effort " "low|high|max"
+Set the DeepSeek reasoning effort.
+This setting is available only for the
+.B deepseek
+provider.
+.TP
+.BI "model set-context " tokens
+Set the Ollama context window size.
+The default is 16384 and the minimum is 1024.
+This setting is available only for the
+.B ollama
+provider.
+.SH PROVIDERS
+All HTTP providers use an OpenAI-compatible chat completions interface.
+.TP
+.B openai
+Generic OpenAI-compatible endpoint.
+The default base URL is
+.IR https://api.openai.com/v1 .
+.TP
+.B deepseek
+DeepSeek endpoint.
+The default base URL is
+.IR https://api.deepseek.com/v1 .
+This provider also supports
+.B model set-thinking
+and
+.BR "model set-effort" .
+.TP
+.B ollama
+Local Ollama endpoint.
+The default base URL is
+.IR http://127.0.0.1:11434/v1 .
+An API key is optional.
+Translation uses Ollama's native chat API and disables thinking output.
+.TP
+.B opencode-go
+OpenCode Go endpoint.
+The default base URL is
+.IR https://opencode.ai/inference/go/openai/v1 .
+If no API key is stored,
+.B woman
+uses the active OpenCode CLI credential.
+.TP
+.B opencode
+Run models through the local OpenCode CLI.
+Temporary OpenCode sessions created for translation are deleted after use.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/woman/config.json
+Configuration file.
+The default location is
+.IR ~/.config/woman/config.json .
+.TP
+.I $XDG_DATA_HOME/woman/translations/
+Cached translated manual pages.
+The default location is
+.IR ~/.local/share/woman/translations/ .
+.TP
+.I $XDG_CACHE_HOME/woman/models.txt
+Cached model identifiers for Fish completion.
+The default location is
+.IR ~/.cache/woman/models.txt .
+.SH ENVIRONMENT
+.TP
+.B XDG_CONFIG_HOME
+Base directory for the configuration file.
+.TP
+.B XDG_DATA_HOME
+Base directory for translations and debug output.
+.TP
+.B XDG_CACHE_HOME
+Base directory for the model list and help page cache.
+.TP
+.B WOMAN_DEBUG
+Set to
+.B 1
+or
+.B true
+to print timing diagnostics and save raw API responses for debugging.
+.TP
+.BR LC_ALL ", " LC_MESSAGES ", " LANG
+Locale selection.
+Chinese locales select the Chinese help page; English and other locales
+select the English help page.
+.SH EXAMPLES
+Translate and display a page:
+.PP
+.RS 4
+.B woman ls
+.RE
+.PP
+Translate again even if a cached page exists:
+.PP
+.RS 4
+.B woman \-\-retranslate ls
+.RE
+.PP
+Configure DeepSeek and select a model:
+.PP
+.RS 4
+.B woman model set-provider deepseek
+.br
+.B printf '%s' "$DEEPSEEK_API_KEY" | woman model set-key
+.br
+.B woman model set-model deepseek\-flash
+.RE
+.PP
+Use OpenCode Go:
+.PP
+.RS 4
+.B woman model set-provider opencode\-go
+.br
+.B woman model set-model deepseek\-v4.1\-flash
+.RE
+.SH SEE ALSO
+.BR man (1),
+.BR secret-tool (1)

@@ -49,6 +49,15 @@ cp target/release/woman ~/.local/bin/woman
 cp completions/woman.fish ~/.config/fish/completions/
 ```
 
+## 帮助
+
+`woman --help` 会通过 `man` 打开 woman 内置手册页。中文语言环境显示中文页，其他语言环境显示英文页。模型命令也支持同样方式，例如 `woman model --help` 或 `woman model set-key --help`。
+
+```bash
+woman --help
+woman --version
+```
+
 ## 重新翻译
 
 默认会复用已有的翻译缓存。使用 `--retranslate` 可以忽略缓存、重新翻译并覆盖缓存文件：

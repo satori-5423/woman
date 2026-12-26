@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::cache::translations::{path_for, write};
 use crate::config;
+use crate::docs;
 use crate::man::{args as man_args, page as manpage};
 use crate::models;
 use crate::system::locale;
@@ -12,6 +13,17 @@ use crate::translation;
 pub mod model;
 
 pub fn run(args: &[String]) -> Result<i32, String> {
+    if let Some(first) = args.get(1).map(String::as_str) {
+        if matches!(first, "-h" | "--help" | "help") {
+            docs::open_help()?;
+            return Ok(0);
+        }
+        if matches!(first, "-V" | "--version") {
+            docs::print_version();
+            return Ok(0);
+        }
+    }
+
     if args.len() > 1 && (args[1] == "model" || args[1] == "--model") {
         model::handle(args)?;
         return Ok(0);

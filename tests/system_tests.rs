@@ -3,6 +3,16 @@ use std::env;
 use woman::system::locale;
 
 #[test]
+fn recognizes_chinese_locales() {
+    for locale in ["zh_CN.UTF-8", "zh_TW.UTF-8", "zh", "ZH_hk"] {
+        assert!(locale::is_chinese_locale(locale), "locale: {locale}");
+    }
+    for locale in ["en_US.UTF-8", "C", "ja_JP.UTF-8", ""] {
+        assert!(!locale::is_chinese_locale(locale), "locale: {locale}");
+    }
+}
+
+#[test]
 fn recognizes_english_and_fallback_locales() {
     let cases = [
         ("en_US.UTF-8", true),
