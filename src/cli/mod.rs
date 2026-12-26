@@ -5,10 +5,9 @@ use std::path::Path;
 use crate::cache::translations::{path_for, write};
 use crate::config;
 use crate::man::{args as man_args, page as manpage};
-use crate::models::{self, Transport};
+use crate::models;
 use crate::system::locale;
 use crate::translation;
-use crate::translation::formatting;
 
 pub mod model;
 
@@ -111,22 +110,14 @@ fn run_man(args: &[String]) -> Result<i32, String> {
 
             let raw_content = manpage::read(original_path)
                 .map_err(|error| format!("Error reading source file: {}", error))?;
-            let translated_content = match provider.transport() {
-                Transport::Http => translation::translate_man_page(
-                    &raw_content,
-                    &locale,
-                    &cfg,
-                    *provider,
-                    api_url,
-                    api_key,
-                ),
-                Transport::Ollama => {
-                    models::ollama::translate(&cfg, &locale, &raw_content, api_url, api_key)
-                        .map(|content| formatting::finalize_roff(&content))
-                }
-                Transport::OpenCodeCli => models::opencode::translate(&cfg, &locale, &raw_content)
-                    .map(|content| formatting::finalize_roff(&content)),
-            }
+            let translated_content = translation::translate_man_page(
+                &raw_content,
+                &locale,
+                &cfg,
+                *provider,
+                api_url,
+                api_key,
+            )
             .map_err(|error| format!("Error: {}", error))?;
             write(&cached_path, &translated_content)
                 .map_err(|error| format!("Error writing cached translation: {}", error))?;

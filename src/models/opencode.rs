@@ -5,7 +5,6 @@ use super::opencode_cli::{
 };
 use super::{ModelInfo, ModelProvider, Transport};
 use crate::config::Config;
-use crate::translation::prompt;
 
 pub struct OpenCode;
 
@@ -41,12 +40,11 @@ impl ModelProvider for OpenCode {
     }
 }
 
-pub fn translate(config: &Config, locale: &str, content: &str) -> Result<String, String> {
+pub fn chat(config: &Config, system_prompt: &str, user_content: &str) -> Result<String, String> {
     let model = model_selector(&config.active_model);
     let prompt = format!(
-        "Do not call tools or inspect files. Translate directly and return only the translated man page.\n\n{}\n\nHere is the original English man page content:\n\n{}",
-        prompt::build_system_prompt(locale),
-        content
+        "Do not call tools or inspect files. Return only the requested JSON response.\n\n{}\n\n{}",
+        system_prompt, user_content
     );
 
     let output = Command::new("opencode")

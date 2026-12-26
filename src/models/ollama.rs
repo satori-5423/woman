@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{ModelProvider, Transport, USER_AGENT, optional_api_key};
 use crate::config::Config;
-use crate::translation::prompt;
 
 pub struct Ollama;
 
@@ -62,10 +61,10 @@ struct OllamaChatRequest {
     options: OllamaOptions,
 }
 
-pub fn translate(
+pub fn chat(
     config: &Config,
-    locale: &str,
-    content: &str,
+    system_prompt: &str,
+    user_content: &str,
     api_url: &str,
     api_key: &str,
 ) -> Result<String, String> {
@@ -80,14 +79,11 @@ pub fn translate(
         messages: vec![
             OllamaMessage {
                 role: "system".to_string(),
-                content: prompt::build_system_prompt(locale),
+                content: system_prompt.to_string(),
             },
             OllamaMessage {
                 role: "user".to_string(),
-                content: format!(
-                    "Here is the original English man page content:\n\n{}",
-                    content
-                ),
+                content: user_content.to_string(),
             },
         ],
         stream: false,

@@ -1,21 +1,21 @@
+pub mod document;
 pub mod formatting;
+pub mod parse;
 pub mod prompt;
 
 mod debug;
-pub mod parse;
 mod request;
 mod response;
 
 use reqwest::blocking::Client;
 
 use crate::config::Config;
-use crate::models::{self, ModelProvider};
+use crate::models::{self, ModelProvider, Transport};
 use debug::{debug_enabled, dump_response_body};
-use parse::extract_translation;
 use request::build_chat_request;
 use response::read_response_body;
 
-// Translate roff content into `locale` using the configured chat endpoint.
+// Translate roff content into `locale` using the configured provider.
 pub fn translate_man_page(
     content: &str,
     locale: &str,
@@ -23,6 +23,41 @@ pub fn translate_man_page(
     provider: &dyn ModelProvider,
     api_url: &str,
     api_key: &str,
+) -> Result<String, String> {
+    let document = document::PreparedDocument::prepare(content)?;
+    if document.is_empty() {
+        return Ok(formatting::finalize_roff(content));
+    }
+
+    let system_prompt = prompt::build_system_prompt(locale);
+    let user_content = document.request_json(locale)?;
+
+    let response = match provider.transport() {
+        Transport::Http => http_chat(
+            config,
+            provider,
+            api_url,
+            api_key,
+            &system_prompt,
+            &user_content,
+        )?,
+        Transport::Ollama => {
+            models::ollama::chat(config, &system_prompt, &user_content, api_url, api_key)?
+        }
+        Transport::OpenCodeCli => models::opencode::chat(config, &system_prompt, &user_content)?,
+    };
+
+    let restored = document.apply_response(&response)?;
+    Ok(formatting::finalize_roff(&restored))
+}
+
+fn http_chat(
+    config: &Config,
+    provider: &dyn ModelProvider,
+    api_url: &str,
+    api_key: &str,
+    system_prompt: &str,
+    user_content: &str,
 ) -> Result<String, String> {
     let client = Client::builder()
         .user_agent(models::USER_AGENT)
@@ -33,7 +68,7 @@ pub fn translate_man_page(
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
-    let request_body = build_chat_request(config, provider, locale, content);
+    let request_body = build_chat_request(config, provider, system_prompt, user_content);
     let url = models::chat_completions_url(api_url);
 
     let debug = debug_enabled();
@@ -65,7 +100,7 @@ pub fn translate_man_page(
         ));
     }
 
-    let body_bytes = read_response_body(response, content.len(), debug)?;
+    let body_bytes = read_response_body(response, user_content.len(), debug)?;
     if debug {
         dump_response_body(&body_bytes, "last_response.txt");
         eprintln!(
@@ -75,13 +110,12 @@ pub fn translate_man_page(
         );
     }
 
-    let translated = extract_translation(&body_bytes)?;
-    let fixed = formatting::finalize_roff(&translated);
+    let translated = parse::extract_translation(&body_bytes)?;
     if debug {
         eprintln!(
-            "[woman][timing] translation total: {:.1}s\n",
+            "[woman][timing] response parsed: {:.1}s",
             t0.elapsed().as_secs_f64()
         );
     }
-    Ok(fixed)
+    Ok(translated)
 }

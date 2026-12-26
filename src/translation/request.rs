@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::prompt;
 use crate::config::Config;
 use crate::models::ModelProvider;
 
@@ -24,22 +23,19 @@ pub(super) struct ChatRequest {
 pub(super) fn build_chat_request(
     config: &Config,
     provider: &dyn ModelProvider,
-    locale: &str,
-    content: &str,
+    system_prompt: &str,
+    user_content: &str,
 ) -> ChatRequest {
     ChatRequest {
         model: config.active_model.clone(),
         messages: vec![
             ChatMessage {
                 role: "system".to_string(),
-                content: prompt::build_system_prompt(locale),
+                content: system_prompt.to_string(),
             },
             ChatMessage {
                 role: "user".to_string(),
-                content: format!(
-                    "Here is the original English man page content:\n\n{}",
-                    content
-                ),
+                content: user_content.to_string(),
             },
         ],
         temperature: 0.0,

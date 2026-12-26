@@ -3,6 +3,7 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
 
+use serde_json::{Value, json};
 use woman::config::{Config, ReasoningEffort, ThinkingMode};
 use woman::{models, translation};
 
@@ -40,11 +41,27 @@ fn read_request(stream: &mut std::net::TcpStream) -> String {
     }
 }
 
+fn mock_segment_translations(body: &Value) -> String {
+    let user_content = body["messages"][1]["content"].as_str().unwrap();
+    let request: Value = serde_json::from_str(user_content).unwrap();
+    let segments = request["segments"].as_array().unwrap();
+    let translations: Vec<Value> = segments
+        .iter()
+        .map(|segment| {
+            json!({
+                "id": segment["id"],
+                "text": format!("译:{}", segment["text"].as_str().unwrap())
+            })
+        })
+        .collect();
+    serde_json::to_string(&json!({ "translations": translations })).unwrap()
+}
+
 fn mock_translation(
     provider: &'static str,
     api_key: &str,
     configure: impl FnOnce(&mut Config) + Send + 'static,
-    check_request: impl FnOnce(&str, &serde_json::Value) + Send + 'static,
+    check_request: impl FnOnce(&str, &Value) + Send + 'static,
 ) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -56,16 +73,20 @@ fn mock_translation(
             .unwrap();
         let request = read_request(&mut stream);
         let (headers, body) = request.split_once("\r\n\r\n").unwrap();
-        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        let body: Value = serde_json::from_str(body).unwrap();
         check_request(headers, &body);
 
-        let event = |data: &str| format!("data: {}\n\n", data);
+        let content = mock_segment_translations(&body);
+        let middle = content.len() / 2;
+        let first = &content[..middle];
+        let second = &content[middle..];
+        let event = |data: Value| format!("data: {}\n\n", data);
         let response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{}{}{}{}",
-            event(r#"{"choices":[{"delta":{"role":"assistant"}}]}"#),
-            event(r#"{"choices":[{"delta":{"content":"你好"}}]}"#),
-            event(r#"{"choices":[{"delta":{"content":"世界"}}]}"#),
-            event("[DONE]"),
+            event(json!({"choices":[{"delta":{"role":"assistant"}}]})),
+            event(json!({"choices":[{"delta":{"content": first}}]})),
+            event(json!({"choices":[{"delta":{"content": second}}]})),
+            "data: [DONE]\n\n",
         );
         stream.write_all(response.as_bytes()).unwrap();
         stream.flush().unwrap();
@@ -95,7 +116,7 @@ fn mock_translation(
 }
 
 #[test]
-fn translates_through_openai_compatible_endpoint() {
+fn translates_segments_through_openai_compatible_endpoint() {
     let translated = mock_translation(
         "openai",
         "test-key",
@@ -111,17 +132,24 @@ fn translates_through_openai_compatible_endpoint() {
             assert_eq!(body["stream"], true);
             assert_eq!(body["messages"][0]["role"], "system");
             assert_eq!(body["messages"][1]["role"], "user");
-            assert!(
-                body["messages"][1]["content"]
-                    .as_str()
-                    .unwrap()
-                    .contains(".TH TEST 1")
-            );
+
+            let user_content = body["messages"][1]["content"].as_str().unwrap();
+            assert!(!user_content.contains(".TH TEST 1"));
+            let request: Value = serde_json::from_str(user_content).unwrap();
+            assert_eq!(request["locale"], "zh_CN.UTF-8");
+            let texts: Vec<_> = request["segments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|segment| segment["text"].as_str().unwrap())
+                .collect();
+            assert_eq!(texts, ["NAME", "test"]);
             assert!(body.get("thinking").is_none());
             assert!(body.get("reasoning_effort").is_none());
         },
     );
-    assert!(translated.contains("你好世界"));
+    assert!(translated.contains(".SH 译:NAME"));
+    assert!(translated.contains("译:test"));
 }
 
 #[test]
@@ -166,14 +194,20 @@ fn uses_native_ollama_chat_with_context() {
         assert!(headers.starts_with("post /api/chat http/1.1"));
         assert!(!headers.contains("authorization:"));
 
-        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        let body: Value = serde_json::from_str(body).unwrap();
         assert_eq!(body["model"], "test-model");
         assert_eq!(body["stream"], false);
         assert_eq!(body["think"], false);
         assert_eq!(body["options"]["num_ctx"], 32768);
         assert_eq!(body["options"]["temperature"], 0.0);
+        assert_eq!(body["messages"][0]["role"], "system");
+        let content = mock_segment_translations(&body);
+        let response = serde_json::to_string(&json!({
+            "message": {"role": "assistant", "content": content},
+            "done": true
+        }))
+        .unwrap();
 
-        let response = r#"{"message":{"role":"assistant","content":"你好世界"},"done":true}"#;
         write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -192,9 +226,18 @@ fn uses_native_ollama_chat_with_context() {
         ollama_context: 32768,
         ..Config::default()
     };
-    let translated =
-        models::ollama::translate(&config, "zh_CN.UTF-8", ".TH TEST 1\n", &api_url, "").unwrap();
-    assert_eq!(translated, "你好世界");
+    let provider = models::resolve_provider("ollama").unwrap();
+    let translated = translation::translate_man_page(
+        ".TH TEST 1\n.SH NAME\ntest\n",
+        "zh_CN.UTF-8",
+        &config,
+        provider,
+        &api_url,
+        "",
+    )
+    .unwrap();
+    assert!(translated.contains(".SH 译:NAME"));
+    assert!(translated.contains("译:test"));
     server.join().unwrap();
 }
 

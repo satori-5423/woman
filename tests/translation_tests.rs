@@ -1,3 +1,5 @@
+use serde_json::{Value, json};
+use woman::translation::document::PreparedDocument;
 use woman::translation::parse::{extract_translation, is_sse_done_line, parse_sse_stream};
 
 #[test]
@@ -40,6 +42,138 @@ fn rejects_invalid_sse_json() {
     let body = "data: not-json\n\n";
     let error = parse_sse_stream(body).unwrap_err();
     assert!(error.contains("Failed to parse streaming response"));
+}
+
+#[test]
+fn extracts_and_reassembles_roff_document() {
+    let source = ".TH TEST 1\n\
+.SH NAME\n\
+test \\- sample\n\
+.SH DESCRIPTION\n\
+This is \\fBbold\\fR text\n\
+across lines with \\- option.\n\
+.TP\n\
+.BR \\-a\n\
+Include all.\n\n\
+.nf\n\
+code   block\n\
+.fi\n\
+.TS\n\
+allbox;\n\
+l l.\n\
+A\tB\n\
+.TE\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    assert_eq!(request["locale"], "zh_CN.UTF-8");
+    let texts: Vec<_> = request["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|segment| segment["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "NAME",
+            "test [[0]] sample",
+            "DESCRIPTION",
+            "This is [[0]]bold[[1]] text across lines with [[2]] option.",
+            "Include all."
+        ]
+    );
+
+    let response = json!({
+        "translations": [
+            {"id": "0", "text": "名称"},
+            {"id": 1, "text": "测试 [[0]] 示例"},
+            {"id": "2", "text": "描述"},
+            {"id": 3, "text": "这是 [[0]]粗体[[1]] 文本，跨行使用 [[2]] 选项。"},
+            {"id": 4, "text": "包含全部。"}
+        ]
+    });
+    let restored = document.apply_response(&response.to_string()).unwrap();
+    assert!(restored.contains(".SH 名称\n"));
+    assert!(restored.contains("测试 \\- 示例\n"));
+    assert!(restored.contains("这是 \\fB粗体\\fR 文本，跨行使用 \\- 选项。\n"));
+    assert!(restored.contains(".BR \\-a\n包含全部。\n"));
+    assert!(restored.contains(".nf\ncode   block\n.fi\n"));
+    assert!(restored.contains("A\tB\n.TE\n"));
+}
+
+#[test]
+fn leaves_plain_next_line_tags_untouched() {
+    let source = ".SH OPTIONS\n.TP\n-a, --all\nInclude all entries.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let texts: Vec<_> = request["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|segment| segment["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(texts, ["OPTIONS", "Include all entries."]);
+
+    let restored = document
+        .apply_response(
+            r#"{"translations":[{"id":0,"text":"选项"},{"id":1,"text":"包含所有条目。"}]}"#,
+        )
+        .unwrap();
+    assert!(restored.contains(".SH 选项\n.TP\n-a, --all\n包含所有条目。\n"));
+}
+
+#[test]
+fn leaves_ambiguous_roff_content_untouched() {
+    let link = "\\X'tty: link https://example.com'text\\X'tty: link'";
+    let source = format!(
+        ".SH NAME\n\
+{link}\n\
+continued \\c\n\
+next line\n"
+    );
+    let document = PreparedDocument::prepare(&source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let segments = request["segments"].as_array().unwrap();
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0]["text"], "NAME");
+
+    let restored = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"名称"}]}"#)
+        .unwrap();
+    assert!(restored.contains(&format!(".SH 名称\n{link}\n")));
+    assert!(restored.contains("continued \\c\nnext line\n"));
+}
+
+#[test]
+fn rejects_missing_or_broken_placeholders() {
+    let document = PreparedDocument::prepare(".SH NAME\n\\fBbold\\fR\n").unwrap();
+    let error = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":"粗体"}]}"#)
+        .unwrap_err();
+    assert!(error.contains("missing placeholder"));
+
+    let error = document
+        .apply_response(
+            r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":"[[7]]粗体[[0]]"}]}"#,
+        )
+        .unwrap_err();
+    assert!(error.contains("unexpected placeholder"));
+
+    let error = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"名称"}]}"#)
+        .unwrap_err();
+    assert!(error.contains("expected 2"));
+}
+
+#[test]
+fn accepts_fenced_json_responses() {
+    let document = PreparedDocument::prepare(".SH NAME\ntest\n").unwrap();
+    let response = "```json\n{\"translations\":[{\"id\":0,\"text\":\"名称\"},{\"id\":1,\"text\":\"测试\"}]}\n```";
+    let restored = document.apply_response(response).unwrap();
+    assert!(restored.contains(".SH 名称\n测试\n"));
 }
 
 #[test]
