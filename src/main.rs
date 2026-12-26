@@ -5,11 +5,11 @@ use std::process::ExitCode;
 
 use woman::cache::translations::{path_for, write};
 use woman::config;
-use woman::formatting;
 use woman::man::{args as man_args, page as manpage};
 use woman::models::{self, Transport};
 use woman::system::locale;
-use woman::translator;
+use woman::translation;
+use woman::translation::formatting;
 
 mod model_commands;
 
@@ -132,7 +132,7 @@ fn run(args: &[String]) -> Result<i32, String> {
             let raw_content = manpage::read(original_path)
                 .map_err(|error| format!("Error reading source file: {}", error))?;
             let translated_content = match provider.transport() {
-                Transport::Http => translator::translate_man_page(
+                Transport::Http => translation::translate_man_page(
                     &raw_content,
                     &locale,
                     &cfg,

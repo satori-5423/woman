@@ -1,88 +1,12 @@
-use reqwest::blocking::Client;
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::Deserialize;
 
-use crate::config::Config;
-use crate::models::{self, ModelProvider};
-use crate::prompts;
-
-#[derive(Serialize, Deserialize)]
-struct ChatMessage {
-    role: String,
-    content: String,
-}
-
-#[derive(Serialize)]
-struct ChatRequest {
-    model: String,
-    messages: Vec<ChatMessage>,
-    temperature: f64,
-    stream: bool,
-    #[serde(flatten)]
-    extra: Map<String, Value>,
-}
-
-fn build_chat_request(
-    config: &Config,
-    provider: &dyn ModelProvider,
-    locale: &str,
-    content: &str,
-) -> ChatRequest {
-    ChatRequest {
-        model: config.active_model.clone(),
-        messages: vec![
-            ChatMessage {
-                role: "system".to_string(),
-                content: prompts::build_system_prompt(locale),
-            },
-            ChatMessage {
-                role: "user".to_string(),
-                content: format!(
-                    "Here is the original English man page content:\n\n{}",
-                    content
-                ),
-            },
-        ],
-        temperature: 0.0,
-        stream: true,
-        extra: provider.extra_body(config),
-    }
-}
-
-#[derive(Deserialize)]
-struct ChatChoice {
-    message: ChatMessage,
-}
-
-#[derive(Deserialize)]
-struct ChatResponse {
-    choices: Vec<ChatChoice>,
-}
-
-/// Returns true when `WOMAN_DEBUG=1` is set, enabling timing diagnostics on stderr.
-fn debug_enabled() -> bool {
-    std::env::var("WOMAN_DEBUG")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false)
-}
-
-/// Save the raw API response body under the woman debug directory (best effort).
-fn dump_response_body(body: &[u8], filename: &str) {
-    if let Ok(dir) = crate::system::paths::data_dir().map(|d| d.join("debug"))
-        && std::fs::create_dir_all(&dir).is_ok()
-    {
-        let path = dir.join(filename);
-        match std::fs::write(&path, body) {
-            Ok(()) => eprintln!("[woman] raw response saved to {}", path.display()),
-            Err(e) => eprintln!("[woman] warning: could not save debug response: {}", e),
-        }
-    }
-}
+use super::debug::dump_response_body;
+use super::request::ChatResponse;
 
 /// Read the body incrementally and stop after the terminal SSE line instead of
 /// waiting for the server to close the connection. The size cap limits runaway
 /// model output relative to the source page.
-fn read_response_body(
+pub(super) fn read_response_body(
     mut response: reqwest::blocking::Response,
     source_len: usize,
     debug: bool,
@@ -141,78 +65,7 @@ fn is_sse_done_line(line: &[u8]) -> bool {
     data.trim_ascii() == b"[DONE]"
 }
 
-/// Translate roff content into `locale` using the configured chat endpoint.
-pub fn translate_man_page(
-    content: &str,
-    locale: &str,
-    config: &Config,
-    provider: &dyn ModelProvider,
-    api_url: &str,
-    api_key: &str,
-) -> Result<String, String> {
-    let client = Client::builder()
-        .user_agent(models::USER_AGENT)
-        .timeout(std::time::Duration::from_secs(300))
-        .no_gzip()
-        .no_brotli()
-        .no_deflate()
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
-
-    let request_body = build_chat_request(config, provider, locale, content);
-    let url = models::chat_completions_url(api_url);
-
-    let debug = debug_enabled();
-    let t0 = std::time::Instant::now();
-
-    let mut request = client.post(&url).json(&request_body);
-    if !api_key.is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", api_key));
-    }
-    for (name, value) in provider.extra_headers() {
-        request = request.header(name, value);
-    }
-    let response = request
-        .send()
-        .map_err(|e| format!("HTTP request failed: {}", e))?;
-    if debug {
-        eprintln!(
-            "[woman][timing] request sent: {:.1}s",
-            t0.elapsed().as_secs_f64()
-        );
-    }
-
-    let status = response.status();
-    if !status.is_success() {
-        let error_text = response.text().unwrap_or_default();
-        return Err(format!(
-            "API returned error status ({}): {}",
-            status, error_text
-        ));
-    }
-
-    let body_bytes = read_response_body(response, content.len(), debug)?;
-    if debug {
-        dump_response_body(&body_bytes, "last_response.txt");
-        eprintln!(
-            "[woman][timing] response body received: {:.1}s ({} bytes)",
-            t0.elapsed().as_secs_f64(),
-            body_bytes.len()
-        );
-    }
-
-    let translated = extract_translation(&body_bytes)?;
-    let fixed = crate::formatting::finalize_roff(&translated);
-    if debug {
-        eprintln!(
-            "[woman][timing] translation total: {:.1}s\n",
-            t0.elapsed().as_secs_f64()
-        );
-    }
-    Ok(fixed)
-}
-
-fn extract_translation(body: &[u8]) -> Result<String, String> {
+pub(super) fn extract_translation(body: &[u8]) -> Result<String, String> {
     let body_text = String::from_utf8_lossy(body);
 
     if let Ok(parsed) = serde_json::from_str::<ChatResponse>(&body_text) {
@@ -327,57 +180,6 @@ mod tests {
         assert!(!is_sse_done_line(b"xdata: [DONE]\n"));
         assert!(!is_sse_done_line(b""));
         assert!(!is_sse_done_line(b"data: [DONE]foo\n"));
-    }
-
-    #[test]
-    fn test_openai_compatible_request_omits_provider_fields() {
-        let config = Config {
-            provider: "openai".to_string(),
-            active_model: "test-model".to_string(),
-            ..Config::default()
-        };
-        let provider = models::resolve_provider("openai").unwrap();
-        let req = build_chat_request(&config, provider, "zh_CN.UTF-8", ".TH TEST 1\n");
-        let json = serde_json::to_string(&req).unwrap();
-        assert!(json.contains("\"model\":\"test-model\""), "{}", json);
-        assert!(json.contains("\"stream\":true"), "{}", json);
-        assert!(!json.contains("thinking"), "{}", json);
-        assert!(!json.contains("reasoning_effort"), "{}", json);
-    }
-
-    #[test]
-    fn test_deepseek_request_includes_thinking_fields() {
-        use crate::config::{ReasoningEffort, ThinkingMode};
-
-        let config = Config {
-            provider: "deepseek".to_string(),
-            active_model: "deepseek-test".to_string(),
-            thinking: ThinkingMode::Enabled,
-            reasoning_effort: ReasoningEffort::High,
-            ..Config::default()
-        };
-        let provider = models::resolve_provider("deepseek").unwrap();
-        let req = build_chat_request(&config, provider, "zh_CN.UTF-8", ".TH TEST 1\n");
-        let json = serde_json::to_string(&req).unwrap();
-        assert!(
-            json.contains("\"thinking\":{\"type\":\"enabled\"}"),
-            "{}",
-            json
-        );
-        assert!(json.contains("\"reasoning_effort\":\"high\""), "{}", json);
-
-        let config = Config {
-            thinking: ThinkingMode::Disabled,
-            ..config
-        };
-        let req = build_chat_request(&config, provider, "zh_CN.UTF-8", ".TH TEST 1\n");
-        let json = serde_json::to_string(&req).unwrap();
-        assert!(
-            json.contains("\"thinking\":{\"type\":\"disabled\"}"),
-            "{}",
-            json
-        );
-        assert!(!json.contains("reasoning_effort"), "{}", json);
     }
 
     #[test]

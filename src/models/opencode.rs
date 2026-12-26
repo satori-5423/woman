@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::{ModelInfo, ModelProvider, Transport};
 use crate::config::Config;
-use crate::prompts;
+use crate::translation::prompt;
 
 pub struct OpenCode;
 
@@ -49,7 +49,7 @@ pub fn translate(config: &Config, locale: &str, content: &str) -> Result<String,
     let model = model_selector(&config.active_model);
     let prompt = format!(
         "Do not call tools or inspect files. Translate directly and return only the translated man page.\n\n{}\n\nHere is the original English man page content:\n\n{}",
-        prompts::build_system_prompt(locale),
+        prompt::build_system_prompt(locale),
         content
     );
 

@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Duration;
 
 use woman::config::{Config, ReasoningEffort, ThinkingMode};
-use woman::{models, translator};
+use woman::{models, translation};
 
 fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
@@ -80,7 +80,7 @@ fn mock_translation(
     };
     configure(&mut config);
     let provider_impl = models::resolve_provider(provider).unwrap();
-    let translated = translator::translate_man_page(
+    let translated = translation::translate_man_page(
         ".TH TEST 1\n.SH NAME\ntest\n",
         "zh_CN.UTF-8",
         &config,

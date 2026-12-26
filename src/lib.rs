@@ -2,9 +2,7 @@
 
 pub mod cache;
 pub mod config;
-pub mod formatting;
 pub mod man;
 pub mod models;
-pub mod prompts;
 pub mod system;
-pub mod translator;
+pub mod translation;

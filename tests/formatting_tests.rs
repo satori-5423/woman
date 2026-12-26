@@ -1,4 +1,4 @@
-use woman::formatting::{
+use woman::translation::formatting::{
     break_long_cjk_lines, insert_no_adjust, normalize_text_spaces, strip_markdown_code_blocks,
 };
 
