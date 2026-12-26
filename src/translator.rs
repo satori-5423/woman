@@ -60,10 +60,10 @@ fn dump_response_body(body: &[u8], filename: &str) {
     }
 }
 
-/// Read the body incrementally and stop at the terminal SSE event instead of
+/// Read the body incrementally and stop after the terminal SSE line instead of
 /// waiting for the server to close the connection. The size cap limits runaway
 /// model output relative to the source page.
-fn read_sse_body(
+fn read_response_body(
     mut response: reqwest::blocking::Response,
     source_len: usize,
     debug: bool,
@@ -71,20 +71,21 @@ fn read_sse_body(
     use std::io::Read;
 
     let max_bytes = std::cmp::max(source_len * 50, 1_000_000);
-
     let mut body = Vec::new();
     let mut buf = [0u8; 8192];
+    let mut line_start = 0;
+
     loop {
-        let n = response
+        let count = response
             .read(&mut buf)
             .map_err(|e| format!("Failed to read response body: {}", e))?;
-        if n == 0 {
+        if count == 0 {
             break;
         }
-        body.extend_from_slice(&buf[..n]);
-        if sse_done_received(&body) {
-            break;
-        }
+
+        let old_len = body.len();
+        body.extend_from_slice(&buf[..count]);
+
         if body.len() > max_bytes {
             if debug {
                 dump_response_body(&body, "last_response_overrun.txt");
@@ -92,35 +93,33 @@ fn read_sse_body(
             return Err(format!(
                 "API response exceeded the {} byte safety cap (source was {} bytes); \
                  the model appears to be generating an abnormally large amount of output. \
-                 Try a different model (e.g. `woman model set-model deepseek-chat`), or inspect \
+                 Try a different model with `woman model set-model <name>`, or inspect \
                  the raw response with WOMAN_DEBUG=1.",
                 max_bytes, source_len
             ));
         }
+
+        let mut cursor = old_len;
+        while let Some(offset) = body[cursor..].iter().position(|&byte| byte == b'\n') {
+            let line_end = cursor + offset + 1;
+            if is_sse_done_line(&body[line_start..line_end]) {
+                return Ok(body);
+            }
+            line_start = line_end;
+            cursor = line_end;
+        }
     }
+
     Ok(body)
 }
 
-/// Check for the terminal `data: [DONE]` event at a line boundary, allowing
-/// trailing whitespace-only content on that line.
-fn sse_done_received(body: &[u8]) -> bool {
-    const DONE: &[u8] = b"data: [DONE]";
-    body.windows(DONE.len())
-        .position(|w| w == DONE)
-        .map(|pos| {
-            if pos != 0 && body[pos - 1] != b'\n' {
-                return false;
-            }
-            let after = &body[pos + DONE.len()..];
-            let end = after
-                .iter()
-                .position(|&b| b == b'\n')
-                .unwrap_or(after.len());
-            after[..end]
-                .iter()
-                .all(|&b| b == b' ' || b == b'\t' || b == b'\r')
-        })
-        .unwrap_or(false)
+/// Match an SSE data line whose payload is exactly `[DONE]`.
+fn is_sse_done_line(line: &[u8]) -> bool {
+    let line = line.trim_ascii();
+    let Some(data) = line.strip_prefix(b"data:") else {
+        return false;
+    };
+    data.trim_ascii() == b"[DONE]"
 }
 
 /// Translate roff content into `locale` using the configured chat endpoint.
@@ -195,7 +194,7 @@ pub fn translate_man_page(
         ));
     }
 
-    let body_bytes = read_sse_body(response, content.len(), debug)?;
+    let body_bytes = read_response_body(response, content.len(), debug)?;
     if debug {
         dump_response_body(&body_bytes, "last_response.txt");
         eprintln!(
@@ -205,34 +204,7 @@ pub fn translate_man_page(
         );
     }
 
-    let body_text = String::from_utf8_lossy(&body_bytes);
-
-    if let Ok(parsed) = serde_json::from_str::<ChatResponse>(&body_text) {
-        if parsed.choices.is_empty() {
-            return Err("API response contained no choices".to_string());
-        }
-        let translated_content = &parsed.choices[0].message.content;
-        let fixed = crate::formatting::finalize_roff(translated_content);
-        if debug {
-            eprintln!(
-                "[woman][timing] translation total: {:.1}s\n",
-                t0.elapsed().as_secs_f64()
-            );
-        }
-        return Ok(fixed);
-    }
-
-    let translated = parse_sse_stream(&body_text)?;
-    if debug {
-        eprintln!(
-            "[woman][timing] SSE parsed: {:.1}s",
-            t0.elapsed().as_secs_f64()
-        );
-    }
-    if translated.is_empty() {
-        return Err("API streaming response contained no content".to_string());
-    }
-
+    let translated = extract_translation(&body_bytes)?;
     let fixed = crate::formatting::finalize_roff(&translated);
     if debug {
         eprintln!(
@@ -241,6 +213,24 @@ pub fn translate_man_page(
         );
     }
     Ok(fixed)
+}
+
+fn extract_translation(body: &[u8]) -> Result<String, String> {
+    let body_text = String::from_utf8_lossy(body);
+
+    if let Ok(parsed) = serde_json::from_str::<ChatResponse>(&body_text) {
+        let choice = parsed
+            .choices
+            .first()
+            .ok_or_else(|| "API response contained no choices".to_string())?;
+        return Ok(choice.message.content.clone());
+    }
+
+    let content = parse_sse_stream(&body_text)?;
+    if content.is_empty() {
+        return Err("API streaming response contained no content".to_string());
+    }
+    Ok(content)
 }
 
 /// Concatenate the content deltas from an SSE chat completion stream.
@@ -253,7 +243,7 @@ fn parse_sse_stream(body: &str) -> Result<String, String> {
     #[derive(Deserialize)]
     struct StreamDelta {
         #[serde(default)]
-        content: String,
+        content: Option<String>,
     }
 
     #[derive(Deserialize)]
@@ -261,43 +251,70 @@ fn parse_sse_stream(body: &str) -> Result<String, String> {
         choices: Vec<StreamChoice>,
     }
 
-    let mut full_content = String::new();
+    fn append_event(data_lines: &[&str], content: &mut String) -> Result<(), String> {
+        if data_lines.is_empty() {
+            return Ok(());
+        }
 
-    for event in body.split("\n\n") {
-        let event = event.trim();
-        if event.is_empty() {
+        let data = data_lines.join("\n");
+        let data = data.trim();
+        if data.is_empty() {
+            return Ok(());
+        }
+
+        match serde_json::from_str::<StreamChunk>(data) {
+            Ok(chunk) => {
+                if let Some(choice) = chunk.choices.first()
+                    && let Some(text) = &choice.delta.content
+                {
+                    content.push_str(text);
+                }
+            }
+            Err(chunk_error) => {
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(data)
+                    && let Some(error) = value.get("error")
+                {
+                    return Err(format!("API streaming error: {}", error));
+                }
+                return Err(format!(
+                    "Failed to parse streaming response: {}",
+                    chunk_error
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    let mut content = String::new();
+    let mut data_lines = Vec::new();
+
+    for line in body.lines() {
+        if line.is_empty() {
+            append_event(&data_lines, &mut content)?;
+            data_lines.clear();
             continue;
         }
 
-        for line in event.lines() {
-            let line = line.trim();
-            if line == "data: [DONE]" {
-                continue;
-            }
-            let Some(data) = line
-                .strip_prefix("data: ")
-                .or_else(|| line.strip_prefix("data:"))
-                .map(str::trim)
-            else {
-                continue;
-            };
-            if data.is_empty() {
-                continue;
-            }
-
-            if let Ok(chunk) = serde_json::from_str::<StreamChunk>(data) {
-                if let Some(choice) = chunk.choices.first() {
-                    full_content.push_str(&choice.delta.content);
-                }
-            } else if let Ok(value) = serde_json::from_str::<serde_json::Value>(data)
-                && let Some(err) = value.get("error")
-            {
-                return Err(format!("API streaming error: {}", err));
-            }
+        if line.starts_with(':') {
+            continue;
         }
+
+        let Some(value) = line.strip_prefix("data:") else {
+            continue;
+        };
+        let value = value.strip_prefix(' ').unwrap_or(value);
+
+        if value.trim() == "[DONE]" {
+            append_event(&data_lines, &mut content)?;
+            return Ok(content);
+        }
+
+        data_lines.push(value);
     }
 
-    Ok(full_content)
+    append_event(&data_lines, &mut content)?;
+    Ok(content)
 }
 
 #[cfg(test)]
@@ -305,14 +322,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_sse_done_detection() {
-        assert!(sse_done_received(b"data: [DONE]\n\n"));
-        assert!(sse_done_received(b"data: hello\n\ndata: [DONE]\n\n"));
-        assert!(sse_done_received(b"\n\ndata: [DONE]"));
-        assert!(!sse_done_received(b"data: [DONE"));
-        assert!(!sse_done_received(b"xdata: [DONE]\n"));
-        assert!(!sse_done_received(b""));
-        assert!(!sse_done_received(b"data: [DONE]foo"));
+    fn test_sse_done_line_detection() {
+        assert!(is_sse_done_line(b"data: [DONE]\n"));
+        assert!(is_sse_done_line(b"data:[DONE]\r\n"));
+        assert!(is_sse_done_line(b"  data: [DONE]  "));
+        assert!(!is_sse_done_line(b"data: [DONE"));
+        assert!(!is_sse_done_line(b"xdata: [DONE]\n"));
+        assert!(!is_sse_done_line(b""));
+        assert!(!is_sse_done_line(b"data: [DONE]foo\n"));
     }
 
     #[test]
@@ -363,5 +380,34 @@ mod tests {
                     data:{\"choices\":[{\"delta\":{\"content\":\"世界\"}}]}\n\n\
                     data: [DONE]\n\n";
         assert_eq!(parse_sse_stream(body).unwrap(), "你好世界");
+    }
+
+    #[test]
+    fn test_parse_sse_stream_crlf_and_multiline_data() {
+        let body = "data: {\"choices\":[{\"delta\":\r\n\
+                    data: {\"content\":\"你好\"}}]}\r\n\r\n\
+                    data: {\"choices\":[{\"delta\":{\"content\":\"世界\"}}]}\r\n\r\n\
+                    data: [DONE]\r\n\r\n";
+        assert_eq!(parse_sse_stream(body).unwrap(), "你好世界");
+    }
+
+    #[test]
+    fn test_parse_sse_stream_reports_api_error() {
+        let body = "data: {\"error\":{\"message\":\"bad request\"}}\n\n";
+        let error = parse_sse_stream(body).unwrap_err();
+        assert!(error.contains("bad request"));
+    }
+
+    #[test]
+    fn test_parse_sse_stream_rejects_invalid_json() {
+        let body = "data: not-json\n\n";
+        let error = parse_sse_stream(body).unwrap_err();
+        assert!(error.contains("Failed to parse streaming response"));
+    }
+
+    #[test]
+    fn test_extract_translation_from_json_response() {
+        let body = r#"{"choices":[{"message":{"role":"assistant","content":"译文"}}]}"#;
+        assert_eq!(extract_translation(body.as_bytes()).unwrap(), "译文");
     }
 }
