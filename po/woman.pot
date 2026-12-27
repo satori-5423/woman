@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: woman 0.3.0\n"
+"Project-Id-Version: woman 0.3.1\n"
 "Report-Msgid-Bugs-To: develop@satori-5423.com\n"
-"POT-Creation-Date: 2026-12-27 10:18+0000\n"
+"POT-Creation-Date: 2026-12-27 10:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -369,7 +369,7 @@ msgstr ""
 msgid "invalid gzip data: {}"
 msgstr ""
 
-#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:72
+#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:73
 #, rust-format
 msgid "Failed to create HTTP client: {}"
 msgstr ""
@@ -379,7 +379,7 @@ msgstr ""
 msgid "HTTP request to {} failed: {}"
 msgstr ""
 
-#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:104
+#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:105
 #, rust-format
 msgid "API returned error status ({}): {}"
 msgstr ""
@@ -405,7 +405,7 @@ msgid ""
 "Please set one with: woman model set-key <api_key>"
 msgstr ""
 
-#: src/models/ollama.rs:106 src/translation/mod.rs:89
+#: src/models/ollama.rs:106 src/translation/mod.rs:90
 #, rust-format
 msgid "HTTP request failed: {}"
 msgstr ""
@@ -594,17 +594,17 @@ msgstr ""
 msgid "missing placeholder in translation segment {}"
 msgstr ""
 
-#: src/translation/mod.rs:94
+#: src/translation/mod.rs:95
 #, rust-format
 msgid "[woman][timing] request sent: {}s"
 msgstr ""
 
-#: src/translation/mod.rs:115
+#: src/translation/mod.rs:116
 #, rust-format
 msgid "[woman][timing] response body received: {}s ({} bytes)"
 msgstr ""
 
-#: src/translation/mod.rs:129
+#: src/translation/mod.rs:130
 #, rust-format
 msgid "[woman][timing] response parsed: {}s"
 msgstr ""

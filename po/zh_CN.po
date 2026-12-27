@@ -4,10 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: woman 0.3.0\n"
+"Project-Id-Version: woman 0.3.1\n"
 "Report-Msgid-Bugs-To: develop@satori-5423.com\n"
-"POT-Creation-Date: 2026-12-27 10:18+0000\n"
-"PO-Revision-Date: 2026-12-27 09:50+0000\n"
+"POT-Creation-Date: 2026-12-27 10:19+0000\n"
+"PO-Revision-Date: 2026-12-27 10:19+0000\n"
 "Last-Translator: satori-5423 <develop@satori-5423.com>\n"
 "Language-Team: Simplified Chinese\n"
 "Language: zh_CN\n"
@@ -378,7 +378,7 @@ msgstr "读取手册页 {} 失败：{}"
 msgid "invalid gzip data: {}"
 msgstr "gzip 数据无效：{}"
 
-#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:72
+#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:73
 #, rust-format
 msgid "Failed to create HTTP client: {}"
 msgstr "创建 HTTP 客户端失败：{}"
@@ -388,7 +388,7 @@ msgstr "创建 HTTP 客户端失败：{}"
 msgid "HTTP request to {} failed: {}"
 msgstr "向 {} 发送 HTTP 请求失败：{}"
 
-#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:104
+#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:105
 #, rust-format
 msgid "API returned error status ({}): {}"
 msgstr "API 返回错误状态（{}）：{}"
@@ -416,7 +416,7 @@ msgstr ""
 "错误：未配置 API 密钥。\n"
 "请使用以下命令设置：woman model set-key <api_key>"
 
-#: src/models/ollama.rs:106 src/translation/mod.rs:89
+#: src/models/ollama.rs:106 src/translation/mod.rs:90
 #, rust-format
 msgid "HTTP request failed: {}"
 msgstr "HTTP 请求失败：{}"
@@ -607,17 +607,17 @@ msgstr "翻译片段 {} 中存在格式错误的占位符"
 msgid "missing placeholder in translation segment {}"
 msgstr "翻译片段 {} 缺少占位符"
 
-#: src/translation/mod.rs:94
+#: src/translation/mod.rs:95
 #, rust-format
 msgid "[woman][timing] request sent: {}s"
 msgstr "[woman][timing] 请求已发送：{}s"
 
-#: src/translation/mod.rs:115
+#: src/translation/mod.rs:116
 #, rust-format
 msgid "[woman][timing] response body received: {}s ({} bytes)"
 msgstr "[woman][timing] 已接收响应正文：{}s（{} 字节）"
 
-#: src/translation/mod.rs:129
+#: src/translation/mod.rs:130
 #, rust-format
 msgid "[woman][timing] response parsed: {}s"
 msgstr "[woman][timing] 响应已解析：{}s"
