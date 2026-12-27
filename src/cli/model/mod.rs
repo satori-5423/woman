@@ -5,6 +5,7 @@ mod show;
 
 use crate::config;
 use crate::docs;
+use crate::i18n::tr_args;
 
 pub fn handle(args: &[String]) -> Result<(), String> {
     let Some(subcommand) = args.get(2).map(|s| s.as_str()) else {
@@ -59,9 +60,9 @@ pub fn handle(args: &[String]) -> Result<(), String> {
             warn_extra_args(args, 4);
             set::set_context(args)
         }
-        _ => Err(format!(
+        _ => Err(tr_args(
             "Error: unknown model subcommand '{}'. Run `woman model help`.",
-            subcommand
+            &[subcommand.to_string()],
         )),
     }
 }
@@ -69,8 +70,11 @@ pub fn handle(args: &[String]) -> Result<(), String> {
 fn warn_extra_args(args: &[String], max_args: usize) {
     if args.len() > max_args {
         eprintln!(
-            "[woman] warning: ignoring extra arguments: {}",
-            args[max_args..].join(" ")
+            "{}",
+            tr_args(
+                "[woman] warning: ignoring extra arguments: {}",
+                &[args[max_args..].join(" ")],
+            )
         );
     }
 }
@@ -81,14 +85,14 @@ fn required_value<'a>(
     usage: &str,
 ) -> Result<&'a str, String> {
     args.get(3).map(String::as_str).ok_or_else(|| {
-        format!(
+        tr_args(
             "Error: Please specify the {}.\nUsage: {}",
-            description, usage
+            &[description.to_string(), usage.to_string()],
         )
     })
 }
 
 fn save(cfg: &config::Config) -> Result<(), String> {
     cfg.save()
-        .map_err(|e| format!("Error saving config: {}", e))
+        .map_err(|e| tr_args("Error saving config: {}", std::slice::from_ref(&e)))
 }

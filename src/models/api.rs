@@ -1,6 +1,7 @@
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::tr_args;
 pub const USER_AGENT: &str = concat!("woman/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -28,7 +29,7 @@ pub fn fetch_http_models(api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>,
         .no_deflate()
         .timeout(std::time::Duration::from_secs(30))
         .build()
-        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+        .map_err(|e| tr_args("Failed to create HTTP client: {}", &[e.to_string()]))?;
 
     let url = models_url(api_url);
     let mut request = client.get(&url).header("Accept", "application/json");
@@ -36,22 +37,25 @@ pub fn fetch_http_models(api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>,
         request = request.header("Authorization", format!("Bearer {}", api_key));
     }
 
-    let response = request
-        .send()
-        .map_err(|e| format!("HTTP request to {} failed: {}", url, e))?;
+    let response = request.send().map_err(|e| {
+        tr_args(
+            "HTTP request to {} failed: {}",
+            &[url.clone(), e.to_string()],
+        )
+    })?;
 
     let status = response.status();
     if !status.is_success() {
         let error_text = response.text().unwrap_or_default();
-        return Err(format!(
+        return Err(tr_args(
             "API returned error status ({}): {}",
-            status, error_text
+            &[status.to_string(), error_text],
         ));
     }
 
     let body_text = response
         .text()
-        .map_err(|e| format!("Failed to read response text: {}", e))?;
+        .map_err(|e| tr_args("Failed to read response text: {}", &[e.to_string()]))?;
 
     #[derive(Deserialize)]
     struct ModelsResponse {
@@ -59,9 +63,9 @@ pub fn fetch_http_models(api_key: &str, api_url: &str) -> Result<Vec<ModelInfo>,
     }
 
     let parsed: ModelsResponse = serde_json::from_str(&body_text).map_err(|e| {
-        format!(
+        tr_args(
             "Failed to parse models JSON response: {}. Response was: {}",
-            e, body_text
+            &[e.to_string(), body_text.clone()],
         )
     })?;
 

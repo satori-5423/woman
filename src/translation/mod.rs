@@ -10,6 +10,7 @@ mod response;
 use reqwest::blocking::Client;
 
 use crate::config::Config;
+use crate::i18n::tr_args;
 use crate::models::{self, ModelProvider, Transport};
 use debug::{debug_enabled, dump_response_body};
 use request::build_chat_request;
@@ -67,7 +68,7 @@ fn http_chat(
         .no_brotli()
         .no_deflate()
         .build()
-        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+        .map_err(|e| tr_args("Failed to create HTTP client: {}", &[e.to_string()]))?;
 
     let request_body = build_chat_request(config, provider, system_prompt, user_content);
     let url = models::chat_completions_url(api_url);
@@ -84,20 +85,23 @@ fn http_chat(
     }
     let response = request
         .send()
-        .map_err(|e| format!("HTTP request failed: {}", e))?;
+        .map_err(|e| tr_args("HTTP request failed: {}", &[e.to_string()]))?;
     if debug {
         eprintln!(
-            "[woman][timing] request sent: {:.1}s",
-            t0.elapsed().as_secs_f64()
+            "{}",
+            tr_args(
+                "[woman][timing] request sent: {}s",
+                &[format!("{:.1}", t0.elapsed().as_secs_f64())],
+            )
         );
     }
 
     let status = response.status();
     if !status.is_success() {
         let error_text = response.text().unwrap_or_default();
-        return Err(format!(
+        return Err(tr_args(
             "API returned error status ({}): {}",
-            status, error_text
+            &[status.to_string(), error_text],
         ));
     }
 
@@ -105,17 +109,25 @@ fn http_chat(
     if debug {
         dump_response_body(&body_bytes, "last_response.txt");
         eprintln!(
-            "[woman][timing] response body received: {:.1}s ({} bytes)",
-            t0.elapsed().as_secs_f64(),
-            body_bytes.len()
+            "{}",
+            tr_args(
+                "[woman][timing] response body received: {}s ({} bytes)",
+                &[
+                    format!("{:.1}", t0.elapsed().as_secs_f64()),
+                    body_bytes.len().to_string(),
+                ],
+            )
         );
     }
 
     let translated = parse::extract_translation(&body_bytes)?;
     if debug {
         eprintln!(
-            "[woman][timing] response parsed: {:.1}s",
-            t0.elapsed().as_secs_f64()
+            "{}",
+            tr_args(
+                "[woman][timing] response parsed: {}s",
+                &[format!("{:.1}", t0.elapsed().as_secs_f64())],
+            )
         );
     }
     Ok(translated)

@@ -1,0 +1,642 @@
+# Translation template for woman.
+# Copyright (C) 2026 satori-5423
+# This file is distributed under the same license as the woman package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: woman 0.3.0\n"
+"Report-Msgid-Bugs-To: develop@satori-5423.com\n"
+"POT-Creation-Date: 2026-12-27 09:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: src/cache/translations.rs:9
+msgid "Invalid locale for translation cache path."
+msgstr ""
+
+#: src/cache/translations.rs:37
+#, rust-format
+msgid "Failed to read cached translation {}: {}"
+msgstr ""
+
+#: src/cli/mod.rs:43 src/cli/mod.rs:48 src/cli/mod.rs:161 src/docs.rs:31
+#, rust-format
+msgid "Failed to execute man: {}"
+msgstr ""
+
+#: src/cli/mod.rs:73
+#, rust-format
+msgid "Error executing man -w: {}"
+msgstr ""
+
+#: src/cli/mod.rs:98 src/cli/mod.rs:138
+#, rust-format
+msgid "Error: {}"
+msgstr ""
+
+#: src/cli/mod.rs:103
+msgid ""
+"Error: Active model is not configured.\n"
+"Please set it using: woman model set-model <model_name>"
+msgstr ""
+
+#: src/cli/mod.rs:114
+msgid "Error: provider configuration was not resolved"
+msgstr ""
+
+#: src/cli/mod.rs:119
+#, rust-format
+msgid "[woman] Translating {} to {} using model {}..."
+msgstr ""
+
+#: src/cli/mod.rs:129
+#, rust-format
+msgid "Error reading source file: {}"
+msgstr ""
+
+#: src/cli/mod.rs:140
+#, rust-format
+msgid "Error writing cached translation: {}"
+msgstr ""
+
+#: src/cli/model/key.rs:13
+#, rust-format
+msgid "Error clearing API key: {}"
+msgstr ""
+
+#: src/cli/model/key.rs:14
+msgid "API key cleared."
+msgstr ""
+
+#: src/cli/model/key.rs:18
+#, rust-format
+msgid "Error storing API key: {}"
+msgstr ""
+
+#: src/cli/model/key.rs:19
+msgid "API key stored in system keyring."
+msgstr ""
+
+#: src/cli/model/key.rs:29
+msgid ""
+"[woman] warning: passing the API key as an argument exposes it in shell "
+"history; pipe it on stdin instead."
+msgstr ""
+
+#: src/cli/model/key.rs:39
+#, rust-format
+msgid "Error reading API key from stdin: {}"
+msgstr ""
+
+#: src/cli/model/key.rs:42
+msgid "Error: no API key provided on stdin."
+msgstr ""
+
+#: src/cli/model/list.rs:15
+msgid "[woman] Fetching available models from OpenCode CLI..."
+msgstr ""
+
+#: src/cli/model/list.rs:21
+#, rust-format
+msgid "[woman] Fetching available models from {}..."
+msgstr ""
+
+#: src/cli/model/list.rs:28
+#, rust-format
+msgid "Available Models - {}:"
+msgstr ""
+
+#: src/cli/model/list.rs:33
+#, rust-format
+msgid "Error fetching models: {}"
+msgstr ""
+
+#: src/cli/model/list.rs:39
+#, rust-format
+msgid "[woman] warning: could not cache model list: {}"
+msgstr ""
+
+#: src/cli/model/list.rs:44
+msgid "(no models returned)"
+msgstr ""
+
+#: src/cli/model/mod.rs:64
+#, rust-format
+msgid "Error: unknown model subcommand '{}'. Run `woman model help`."
+msgstr ""
+
+#: src/cli/model/mod.rs:75
+#, rust-format
+msgid "[woman] warning: ignoring extra arguments: {}"
+msgstr ""
+
+#: src/cli/model/mod.rs:89
+#, rust-format
+msgid ""
+"Error: Please specify the {}.\n"
+"Usage: {}"
+msgstr ""
+
+#: src/cli/model/mod.rs:97
+#, rust-format
+msgid "Error saving config: {}"
+msgstr ""
+
+#: src/cli/model/set.rs:8
+msgid "provider"
+msgstr ""
+
+#: src/cli/model/set.rs:24
+#, rust-format
+msgid "Provider updated to: {}"
+msgstr ""
+
+#: src/cli/model/set.rs:32
+msgid "model name"
+msgstr ""
+
+#: src/cli/model/set.rs:39
+msgid "Model cleared."
+msgstr ""
+
+#: src/cli/model/set.rs:43
+#, rust-format
+msgid "Model updated to: {}"
+msgstr ""
+
+#: src/cli/model/set.rs:50
+msgid "API base URL"
+msgstr ""
+
+#: src/cli/model/set.rs:55
+msgid "API URL reset to provider default."
+msgstr ""
+
+#: src/cli/model/set.rs:59
+#, rust-format
+msgid "API URL updated to: {}"
+msgstr ""
+
+#: src/cli/model/set.rs:68
+msgid "'enabled' or 'disabled'"
+msgstr ""
+
+#: src/cli/model/set.rs:73 src/cli/model/set.rs:93
+#, rust-format
+msgid "Error: {}."
+msgstr ""
+
+#: src/cli/model/set.rs:80
+#, rust-format
+msgid "Thinking mode set to: {}"
+msgstr ""
+
+#: src/cli/model/set.rs:88
+msgid "reasoning effort"
+msgstr ""
+
+#: src/cli/model/set.rs:101
+#, rust-format
+msgid "Reasoning effort set to: {}"
+msgstr ""
+
+#: src/cli/model/set.rs:111
+msgid "context length"
+msgstr ""
+
+#: src/cli/model/set.rs:116
+msgid "Error: context length must be a positive integer."
+msgstr ""
+
+#: src/cli/model/set.rs:118
+msgid "Error: context length must be at least 1024."
+msgstr ""
+
+#: src/cli/model/set.rs:125
+msgid "Error: context settings are only supported by the Ollama provider."
+msgstr ""
+
+#: src/cli/model/set.rs:133
+#, rust-format
+msgid "Ollama context set to: {}"
+msgstr ""
+
+#: src/cli/model/set.rs:146
+#, rust-format
+msgid "Error: thinking settings are not supported by provider '{}'."
+msgstr ""
+
+#: src/cli/model/show.rs:13
+#, rust-format
+msgid "Provider:     {}"
+msgstr ""
+
+#: src/cli/model/show.rs:18
+#, rust-format
+msgid "Active Model: {}"
+msgstr ""
+
+#: src/cli/model/show.rs:20 src/cli/model/show.rs:70
+msgid "<not set>"
+msgstr ""
+
+#: src/cli/model/show.rs:27
+msgid "API URL:      <OpenCode CLI>"
+msgstr ""
+
+#: src/cli/model/show.rs:31
+#, rust-format
+msgid "API URL:      {}"
+msgstr ""
+
+#: src/cli/model/show.rs:34
+msgid "(custom override)"
+msgstr ""
+
+#: src/cli/model/show.rs:39
+#, rust-format
+msgid "[woman] warning: {}"
+msgstr ""
+
+#: src/cli/model/show.rs:44 src/cli/model/show.rs:47
+#, rust-format
+msgid "API Key:      {}"
+msgstr ""
+
+#: src/cli/model/show.rs:51
+#, rust-format
+msgid "Thinking:     {}"
+msgstr ""
+
+#: src/cli/model/show.rs:55
+#, rust-format
+msgid "Effort:       {}"
+msgstr ""
+
+#: src/cli/model/show.rs:62
+#, rust-format
+msgid "Ollama Context: {}"
+msgstr ""
+
+#: src/config/mod.rs:59
+#, rust-format
+msgid "[woman] Warning: could not determine config path: {}"
+msgstr ""
+
+#: src/config/mod.rs:71
+#, rust-format
+msgid "[woman] Warning: could not create config {}: {}"
+msgstr ""
+
+#: src/config/mod.rs:85
+#, rust-format
+msgid "[woman] Warning: could not read config {}: {}"
+msgstr ""
+
+#: src/config/mod.rs:99 src/config/mod.rs:118
+#, rust-format
+msgid "[woman] Warning: config {} is invalid: {}"
+msgstr ""
+
+#: src/config/mod.rs:129
+msgid "[woman] API key moved to system keyring."
+msgstr ""
+
+#: src/config/mod.rs:133
+#, rust-format
+msgid ""
+"[woman] Warning: API key stored in system keyring, but could not remove it "
+"from {}: {}"
+msgstr ""
+
+#: src/config/mod.rs:141
+#, rust-format
+msgid ""
+"[woman] Warning: could not move the plaintext API key from {} to the system "
+"keyring: {}. Use `woman model set-key` to store it again."
+msgstr ""
+
+#: src/config/mod.rs:158
+#, rust-format
+msgid "Failed to serialize config: {}"
+msgstr ""
+
+#: src/config/options.rs:23
+msgid "enabled"
+msgstr ""
+
+#: src/config/options.rs:24
+msgid "disabled"
+msgstr ""
+
+#: src/config/options.rs:36
+msgid "thinking mode must be 'enabled' or 'disabled'"
+msgstr ""
+
+#: src/config/options.rs:61
+msgid "low"
+msgstr ""
+
+#: src/config/options.rs:62
+msgid "high"
+msgstr ""
+
+#: src/config/options.rs:63
+msgid "max"
+msgstr ""
+
+#: src/config/options.rs:76
+msgid "effort must be one of: low, high, max"
+msgstr ""
+
+#: src/man/page.rs:13
+#, rust-format
+msgid "Failed to read file {}: {}"
+msgstr ""
+
+#: src/man/page.rs:19
+#, rust-format
+msgid "Failed to read man page {}: {}"
+msgstr ""
+
+#: src/man/page.rs:34
+#, rust-format
+msgid "invalid gzip data: {}"
+msgstr ""
+
+#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:71
+#, rust-format
+msgid "Failed to create HTTP client: {}"
+msgstr ""
+
+#: src/models/api.rs:42
+#, rust-format
+msgid "HTTP request to {} failed: {}"
+msgstr ""
+
+#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:103
+#, rust-format
+msgid "API returned error status ({}): {}"
+msgstr ""
+
+#: src/models/api.rs:58
+#, rust-format
+msgid "Failed to read response text: {}"
+msgstr ""
+
+#: src/models/api.rs:67
+#, rust-format
+msgid "Failed to parse models JSON response: {}. Response was: {}"
+msgstr ""
+
+#: src/models/mod.rs:84
+#, rust-format
+msgid "Error: unknown provider '{}'. Available providers: {}"
+msgstr ""
+
+#: src/models/mod.rs:98
+msgid ""
+"Error: API key is not configured.\n"
+"Please set one with: woman model set-key <api_key>"
+msgstr ""
+
+#: src/models/ollama.rs:106 src/translation/mod.rs:88
+#, rust-format
+msgid "HTTP request failed: {}"
+msgstr ""
+
+#: src/models/ollama.rs:110 src/translation/response.rs:23
+#, rust-format
+msgid "Failed to read response body: {}"
+msgstr ""
+
+#: src/models/ollama.rs:121
+#, rust-format
+msgid "Failed to parse Ollama response: {}. Response was: {}"
+msgstr ""
+
+#: src/models/ollama.rs:126
+msgid "Ollama returned no content"
+msgstr ""
+
+#: src/models/opencode.rs:40 src/models/opencode_go.rs:42
+msgid "<OpenCode CLI>"
+msgstr ""
+
+#: src/models/opencode.rs:51
+msgid "woman translation"
+msgstr ""
+
+#: src/models/opencode.rs:67 src/models/opencode.rs:83
+#, rust-format
+msgid "Failed to run OpenCode CLI: {}"
+msgstr ""
+
+#: src/models/opencode.rs:88 src/models/opencode_cli.rs:150
+#, rust-format
+msgid "OpenCode CLI failed: {}"
+msgstr ""
+
+#: src/models/opencode.rs:107 src/models/opencode.rs:116
+#, rust-format
+msgid "[woman] warning: failed to delete temporary OpenCode session {}: {}"
+msgstr ""
+
+#: src/models/opencode_cli.rs:148
+msgid "OpenCode CLI failed without an error message"
+msgstr ""
+
+#: src/models/opencode_cli.rs:155
+msgid "OpenCode CLI returned no text"
+msgstr ""
+
+#: src/models/opencode_go.rs:33
+msgid ""
+"Error: API key is not configured for OpenCode Go, and no active OpenCode CLI "
+"credential was found.\n"
+"Sign in with OpenCode or set a key with: woman model set-key <api_key>"
+msgstr ""
+
+#: src/system/files.rs:14
+#, rust-format
+msgid "Path has no parent: {}"
+msgstr ""
+
+#: src/system/files.rs:17
+#, rust-format
+msgid "Failed to create directory {}: {}"
+msgstr ""
+
+#: src/system/files.rs:28 src/system/files.rs:69
+#, rust-format
+msgid "Failed to write {}: {}"
+msgstr ""
+
+#: src/system/files.rs:42
+#, rust-format
+msgid "Failed to move file into place at {}: {}"
+msgstr ""
+
+#: src/system/files.rs:61
+#, rust-format
+msgid "Failed to create {}: {}"
+msgstr ""
+
+#: src/system/paths.rs:21
+msgid "HOME environment variable is not set"
+msgstr ""
+
+#: src/system/secrets.rs:13
+#, rust-format
+msgid "woman API key ({})"
+msgstr ""
+
+#: src/system/secrets.rs:41
+#, rust-format
+msgid "Failed to start secret-tool (install libsecret): {}"
+msgstr ""
+
+#: src/system/secrets.rs:50
+msgid "Failed to open secret-tool stdin"
+msgstr ""
+
+#: src/system/secrets.rs:53
+#, rust-format
+msgid "Failed to send API key to secret-tool: {}"
+msgstr ""
+
+#: src/system/secrets.rs:61
+#, rust-format
+msgid "Failed to run secret-tool: {}"
+msgstr ""
+
+#: src/system/secrets.rs:66
+#, rust-format
+msgid "Failed to store API key in system keyring: {}"
+msgstr ""
+
+#: src/system/secrets.rs:82 src/system/secrets.rs:116
+#, rust-format
+msgid "Failed to run secret-tool (install libsecret): {}"
+msgstr ""
+
+#: src/system/secrets.rs:100
+#, rust-format
+msgid "Failed to read API key from system keyring: {}"
+msgstr ""
+
+#: src/system/secrets.rs:131
+#, rust-format
+msgid "Failed to remove API key from system keyring: {}"
+msgstr ""
+
+#: src/translation/debug.rs:19
+#, rust-format
+msgid "[woman] raw response saved to {}"
+msgstr ""
+
+#: src/translation/debug.rs:26
+#, rust-format
+msgid "[woman] warning: could not save debug response: {}"
+msgstr ""
+
+#: src/translation/document.rs:50
+#, rust-format
+msgid "invalid translation segment id: {}"
+msgstr ""
+
+#: src/translation/document.rs:206
+#, rust-format
+msgid "Failed to serialize translation request: {}"
+msgstr ""
+
+#: src/translation/document.rs:242
+#, rust-format
+msgid "Failed to parse translation JSON response: {}"
+msgstr ""
+
+#: src/translation/document.rs:245
+msgid "empty response"
+msgstr ""
+
+#: src/translation/document.rs:255
+#, rust-format
+msgid "unexpected translation segment id: {}"
+msgstr ""
+
+#: src/translation/document.rs:261
+#, rust-format
+msgid "duplicate translation segment id: {}"
+msgstr ""
+
+#: src/translation/document.rs:279
+#, rust-format
+msgid "translation segment {} contains an unexpected roff escape"
+msgstr ""
+
+#: src/translation/document.rs:808 src/translation/document.rs:822
+#, rust-format
+msgid "unexpected placeholder [[{}]] in translation segment {}"
+msgstr ""
+
+#: src/translation/document.rs:831
+#, rust-format
+msgid "malformed placeholder in translation segment {}"
+msgstr ""
+
+#: src/translation/document.rs:843
+#, rust-format
+msgid "missing placeholder in translation segment {}"
+msgstr ""
+
+#: src/translation/mod.rs:93
+#, rust-format
+msgid "[woman][timing] request sent: {}s"
+msgstr ""
+
+#: src/translation/mod.rs:114
+#, rust-format
+msgid "[woman][timing] response body received: {}s ({} bytes)"
+msgstr ""
+
+#: src/translation/mod.rs:128
+#, rust-format
+msgid "[woman][timing] response parsed: {}s"
+msgstr ""
+
+#: src/translation/parse.rs:23
+msgid "API response contained no choices"
+msgstr ""
+
+#: src/translation/parse.rs:29
+msgid ""
+"Failed to parse API response: expected a JSON chat completion or SSE stream"
+msgstr ""
+
+#: src/translation/parse.rs:35
+msgid "API streaming response contained no content"
+msgstr ""
+
+#: src/translation/parse.rs:81
+#, rust-format
+msgid "API streaming error: {}"
+msgstr ""
+
+#: src/translation/parse.rs:84
+#, rust-format
+msgid "Failed to parse streaming response: {}"
+msgstr ""
+
+#: src/translation/response.rs:36
+#, rust-format
+msgid ""
+"API response exceeded the {} byte safety cap (source was {} bytes); the "
+"model appears to be generating an abnormally large amount of output. Try a "
+"different model with `woman model set-model <name>`, or inspect the raw "
+"response with WOMAN_DEBUG=1."
+msgstr ""

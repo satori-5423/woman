@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::ModelInfo;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::i18n::{tr, tr_args};
 pub(super) fn is_available() -> bool {
     Command::new("opencode")
         .arg("--version")
@@ -144,14 +145,14 @@ pub fn parse_run_output(stdout: &[u8], success: bool, stderr: &[u8]) -> Result<S
         let stderr = String::from_utf8_lossy(stderr);
         let stderr = stderr.trim();
         return Err(if stderr.is_empty() {
-            "OpenCode CLI failed without an error message".to_string()
+            tr("OpenCode CLI failed without an error message")
         } else {
-            format!("OpenCode CLI failed: {}", stderr)
+            tr_args("OpenCode CLI failed: {}", &[stderr.to_string()])
         });
     }
 
     if final_text.is_empty() {
-        Err("OpenCode CLI returned no text".to_string())
+        Err(tr("OpenCode CLI returned no text"))
     } else {
         Ok(final_text)
     }

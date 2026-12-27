@@ -50,6 +50,8 @@ fn run(root: &Path, args: &[&str]) -> Output {
         .env("XDG_CONFIG_HOME", root.join("config"))
         .env("WOMAN_SECRET_TOOL", secret_tool)
         .env("WOMAN_SECRET_TEST_DIR", secret_dir)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
         .output()
         .unwrap()
 }
@@ -62,6 +64,8 @@ fn run_with_stdin(root: &Path, args: &[&str], input: &str) -> Output {
         .env("XDG_CONFIG_HOME", root.join("config"))
         .env("WOMAN_SECRET_TOOL", secret_tool)
         .env("WOMAN_SECRET_TEST_DIR", secret_dir)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -74,6 +78,61 @@ fn run_with_stdin(root: &Path, args: &[&str], input: &str) -> Output {
         .write_all(input.as_bytes())
         .unwrap();
     child.wait_with_output().unwrap()
+}
+
+fn run_with_locale(root: &Path, args: &[&str], locale: &str) -> Output {
+    let (secret_tool, secret_dir) = prepare_secret_tool(root);
+    Command::new(env!("CARGO_BIN_EXE_woman"))
+        .args(args)
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("WOMAN_SECRET_TOOL", secret_tool)
+        .env("WOMAN_SECRET_TEST_DIR", secret_dir)
+        .env("LC_ALL", locale)
+        .env("LANG", locale)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn prints_localized_chinese_cli_messages() {
+    let root = temp_dir("chinese-cli");
+    let _ = fs::remove_dir_all(&root);
+
+    let output = run_with_locale(&root, &["model", "set-model", "测试模型"], "zh_CN.UTF-8");
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("模型已更新为：测试模型"),
+        "stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+
+    let show = run_with_locale(&root, &["model", "show"], "zh_CN.UTF-8");
+    assert!(show.status.success());
+    let stdout = String::from_utf8_lossy(&show.stdout);
+    assert!(stdout.contains("提供商：     openai"), "stdout: {stdout}");
+    assert!(stdout.contains("当前模型：测试模型"), "stdout: {stdout}");
+    assert!(
+        stdout.contains("API 密钥：      <未设置>"),
+        "stdout: {stdout}"
+    );
+
+    let output = run_with_locale(&root, &["model", "unknown"], "zh_CN.UTF-8");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("未知的模型子命令"), "stderr: {stderr}");
+    assert!(stderr.contains("woman model help"), "stderr: {stderr}");
+
+    let output = run_with_locale(&root, &["model", "set-model"], "zh_CN.UTF-8");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("请指定 模型名称"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("用法：woman model set-model"),
+        "stderr: {stderr}"
+    );
+
+    fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]

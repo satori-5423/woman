@@ -12,6 +12,7 @@
 - **提供商预设**：内置 OpenAI 兼容、DeepSeek、Ollama、OpenCode Go 和 OpenCode 配置及默认值。
 - **纯文本缓存**：将译文以未压缩文件保存，重复查询时可直接读取。
 - **CJK 排版**：避免两端对齐时 CJK 文本出现过大间距，并在 CJK 标点处拆分过长行。
+- **本地化命令行消息**：使用构建时嵌入的 gettext 风格 PO 翻译目录。
 - **Fish 补全**：附带 Fish shell 的命令补全文件。
 
 ## 安装
@@ -155,6 +156,28 @@ Ollama 使用 `POST /api/chat` 翻译，并通过 `GET /v1/models` 获取模型�
 ```bash
 cargo test
 ```
+
+### 翻译
+
+命令行消息通过 `tr(...)` 和 `tr_args(...)` 标记，翻译文本保存在 `po/` 目录下的
+gettext 风格翻译文件中：
+
+- `po/woman.pot`：消息模板
+- `po/zh_CN.po`：简体中文翻译
+
+翻译目录会在构建时嵌入二进制文件。修改消息字符串后，可运行以下命令重新生成模板：
+
+```bash
+scripts/update-translations.sh
+```
+
+要重新生成模板并将更新合并到现有 PO 文件，可运行：
+
+```bash
+scripts/update-translations.sh --merge
+```
+
+该脚本需要 GNU gettext 中的 `xgettext` 和 `msgmerge`。
 
 ## 许可证
 

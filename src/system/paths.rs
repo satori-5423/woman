@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -17,7 +18,7 @@ pub fn resolve_dir(
 
     let home = home_value
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| "HOME environment variable is not set".to_string())?;
+        .ok_or_else(|| tr("HOME environment variable is not set"))?;
     Ok(PathBuf::from(home).join(fallback).join(APP_NAME))
 }
 

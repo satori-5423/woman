@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
 
+use crate::i18n::{tr, tr_args};
 use crate::system::{files, paths};
 
 // Return the cache path for an original man page under the given locale.
 pub fn path_for(original_path: &Path, locale: &str) -> Result<PathBuf, String> {
     if locale.is_empty() || matches!(locale, "." | "..") || locale.contains(['/', '\\', '\0']) {
-        return Err("Invalid locale for translation cache path.".to_string());
+        return Err(tr("Invalid locale for translation cache path."));
     }
 
     let translations_dir = paths::data_dir()?.join("translations").join(locale);
@@ -32,10 +33,9 @@ pub fn cache_path(translations_dir: &Path, original_path: &Path) -> PathBuf {
 // Read a cached translation as plain text.
 pub fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| {
-        format!(
+        tr_args(
             "Failed to read cached translation {}: {}",
-            path.display(),
-            e
+            &[path.display().to_string(), e.to_string()],
         )
     })
 }

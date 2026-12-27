@@ -1,5 +1,6 @@
 use super::debug::dump_response_body;
 use super::parse::is_sse_done_line;
+use crate::i18n::tr_args;
 
 // Read the body incrementally and stop after the terminal SSE line instead of
 // waiting for the server to close the connection. The size cap limits runaway
@@ -19,7 +20,7 @@ pub(super) fn read_response_body(
     loop {
         let count = response
             .read(&mut buf)
-            .map_err(|e| format!("Failed to read response body: {}", e))?;
+            .map_err(|e| tr_args("Failed to read response body: {}", &[e.to_string()]))?;
         if count == 0 {
             break;
         }
@@ -31,12 +32,9 @@ pub(super) fn read_response_body(
             if debug {
                 dump_response_body(&body, "last_response_overrun.txt");
             }
-            return Err(format!(
-                "API response exceeded the {} byte safety cap (source was {} bytes); \
-                 the model appears to be generating an abnormally large amount of output. \
-                 Try a different model with `woman model set-model <name>`, or inspect \
-                 the raw response with WOMAN_DEBUG=1.",
-                max_bytes, source_len
+            return Err(tr_args(
+                "API response exceeded the {} byte safety cap (source was {} bytes); the model appears to be generating an abnormally large amount of output. Try a different model with `woman model set-model <name>`, or inspect the raw response with WOMAN_DEBUG=1.",
+                &[max_bytes.to_string(), source_len.to_string()],
             ));
         }
 

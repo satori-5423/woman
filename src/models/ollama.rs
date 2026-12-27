@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use super::{ModelProvider, Transport, USER_AGENT, optional_api_key};
 use crate::config::Config;
 
+use crate::i18n::{tr, tr_args};
 pub struct Ollama;
 
 pub static PROVIDER: Ollama = Ollama;
@@ -72,7 +73,7 @@ pub fn chat(
         .user_agent(USER_AGENT)
         .timeout(std::time::Duration::from_secs(300))
         .build()
-        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+        .map_err(|e| tr_args("Failed to create HTTP client: {}", &[e.to_string()]))?;
 
     let request_body = OllamaChatRequest {
         model: config.active_model.clone(),
@@ -102,24 +103,27 @@ pub fn chat(
 
     let response = request
         .send()
-        .map_err(|e| format!("HTTP request failed: {}", e))?;
+        .map_err(|e| tr_args("HTTP request failed: {}", &[e.to_string()]))?;
     let status = response.status();
     let body = response
         .text()
-        .map_err(|e| format!("Failed to read response body: {}", e))?;
+        .map_err(|e| tr_args("Failed to read response body: {}", &[e.to_string()]))?;
 
     if !status.is_success() {
-        return Err(format!("API returned error status ({}): {}", status, body));
+        return Err(tr_args(
+            "API returned error status ({}): {}",
+            &[status.to_string(), body],
+        ));
     }
 
     let parsed: OllamaChatResponse = serde_json::from_str(&body).map_err(|e| {
-        format!(
+        tr_args(
             "Failed to parse Ollama response: {}. Response was: {}",
-            e, body
+            &[e.to_string(), body.clone()],
         )
     })?;
     if parsed.message.content.is_empty() {
-        return Err("Ollama returned no content".to_string());
+        return Err(tr("Ollama returned no content"));
     }
     Ok(parsed.message.content)
 }

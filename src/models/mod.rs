@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 use crate::config::Config;
 use crate::system::secrets;
 
+use crate::i18n::{tr, tr_args};
 pub mod api;
 pub mod deepseek;
 pub mod ollama;
@@ -45,7 +46,7 @@ pub trait ModelProvider: Sync {
         false
     }
 
-    fn credential_hint(&self, _configured_key: &str) -> Option<&'static str> {
+    fn credential_hint(&self, _configured_key: &str) -> Option<String> {
         None
     }
 
@@ -79,10 +80,9 @@ pub fn resolve_provider(id: &str) -> Result<&'static dyn ModelProvider, String> 
                     .any(|alias| alias.eq_ignore_ascii_case(id))
         })
         .ok_or_else(|| {
-            format!(
+            tr_args(
                 "Error: unknown provider '{}'. Available providers: {}",
-                id,
-                provider_ids().join(", ")
+                &[id.to_string(), provider_ids().join(", ")],
             )
         })
 }
@@ -94,10 +94,9 @@ pub fn provider_ids() -> Vec<&'static str> {
 pub(crate) fn required_api_key(configured_key: &str) -> Result<String, String> {
     let configured = configured_key.trim();
     if configured.is_empty() {
-        Err(
-            "Error: API key is not configured.\nPlease set one with: woman model set-key <api_key>"
-                .to_string(),
-        )
+        Err(tr(
+            "Error: API key is not configured.\nPlease set one with: woman model set-key <api_key>",
+        ))
     } else {
         Ok(configured.to_string())
     }

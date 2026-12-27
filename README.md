@@ -12,6 +12,7 @@
 - **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, OpenCode Go, and OpenCode configurations with sensible defaults.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
 - **CJK formatting**: Avoids excessive spacing in justified CJK text and wraps long lines at CJK punctuation.
+- **Localized CLI messages**: Uses gettext-style PO catalogs embedded at build time.
 - **Fish completions**: Includes a command-line completion file for the Fish shell.
 
 ## Installation
@@ -155,6 +156,29 @@ Ollama uses `POST /api/chat` for translation and `GET /v1/models` for model list
 ```bash
 cargo test
 ```
+
+### Translations
+
+CLI messages are defined with `tr(...)` and `tr_args(...)` and translated through
+gettext-style catalogs in `po/`:
+
+- `po/woman.pot`: message template
+- `po/zh_CN.po`: Simplified Chinese translations
+
+The catalogs are embedded into the binary at build time. To regenerate the
+template after changing message strings, run:
+
+```bash
+scripts/update-translations.sh
+```
+
+To regenerate the template and merge changes into existing PO files, run:
+
+```bash
+scripts/update-translations.sh --merge
+```
+
+The script requires `xgettext` and `msgmerge` from GNU gettext.
 
 ## License
 

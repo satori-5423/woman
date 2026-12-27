@@ -1,3 +1,4 @@
+use crate::i18n::{tr, tr_args};
 use crate::system::{files, paths, secrets};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -53,8 +54,11 @@ impl Config {
             Ok(path) => path,
             Err(error) => {
                 eprintln!(
-                    "[woman] Warning: could not determine config path: {}",
-                    error
+                    "{}",
+                    tr_args(
+                        "[woman] Warning: could not determine config path: {}",
+                        &[error],
+                    )
                 );
                 return default_config;
             }
@@ -62,9 +66,11 @@ impl Config {
         if !path.exists() {
             if let Err(error) = default_config.save_to(&path) {
                 eprintln!(
-                    "[woman] Warning: could not create config {}: {}",
-                    path.display(),
-                    error
+                    "{}",
+                    tr_args(
+                        "[woman] Warning: could not create config {}: {}",
+                        &[path.display().to_string(), error.to_string()],
+                    )
                 );
             }
             return default_config;
@@ -74,9 +80,11 @@ impl Config {
             Ok(content) => content,
             Err(error) => {
                 eprintln!(
-                    "[woman] Warning: could not read config {}: {}",
-                    path.display(),
-                    error
+                    "{}",
+                    tr_args(
+                        "[woman] Warning: could not read config {}: {}",
+                        &[path.display().to_string(), error.to_string()],
+                    )
                 );
                 return default_config;
             }
@@ -86,9 +94,11 @@ impl Config {
             Ok(value) => value,
             Err(error) => {
                 eprintln!(
-                    "[woman] Warning: config {} is invalid: {}",
-                    path.display(),
-                    error
+                    "{}",
+                    tr_args(
+                        "[woman] Warning: config {} is invalid: {}",
+                        &[path.display().to_string(), error.to_string()],
+                    )
                 );
                 return default_config;
             }
@@ -103,9 +113,11 @@ impl Config {
             Ok(config) => config,
             Err(error) => {
                 eprintln!(
-                    "[woman] Warning: config {} is invalid: {}",
-                    path.display(),
-                    error
+                    "{}",
+                    tr_args(
+                        "[woman] Warning: config {} is invalid: {}",
+                        &[path.display().to_string(), error.to_string()],
+                    )
                 );
                 return default_config;
             }
@@ -114,17 +126,21 @@ impl Config {
         if let Some(legacy_key) = legacy_key {
             match secrets::set_api_key(&config.provider, &legacy_key) {
                 Ok(()) => match config.save_to(&path) {
-                    Ok(()) => eprintln!("[woman] API key moved to system keyring."),
+                    Ok(()) => eprintln!("{}", tr("[woman] API key moved to system keyring.")),
                     Err(error) => eprintln!(
-                        "[woman] Warning: API key stored in system keyring, but could not remove it from {}: {}",
-                        path.display(),
-                        error
+                        "{}",
+                        tr_args(
+                            "[woman] Warning: API key stored in system keyring, but could not remove it from {}: {}",
+                            &[path.display().to_string(), error.to_string()],
+                        )
                     ),
                 },
                 Err(error) => eprintln!(
-                    "[woman] Warning: could not move the plaintext API key from {} to the system keyring: {}. Use `woman model set-key` to store it again.",
-                    path.display(),
-                    error
+                    "{}",
+                    tr_args(
+                        "[woman] Warning: could not move the plaintext API key from {} to the system keyring: {}. Use `woman model set-key` to store it again.",
+                        &[path.display().to_string(), error.to_string()],
+                    )
                 ),
             }
         }
@@ -139,7 +155,7 @@ impl Config {
 
     fn save_to(&self, path: &Path) -> Result<(), String> {
         let content = serde_json::to_string_pretty(self)
-            .map_err(|e| format!("Failed to serialize config: {}", e))?;
+            .map_err(|e| tr_args("Failed to serialize config: {}", &[e.to_string()]))?;
         files::write_atomic(path, content.as_bytes(), true)
     }
 }

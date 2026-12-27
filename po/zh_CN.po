@@ -1,0 +1,643 @@
+# Simplified Chinese translation for woman.
+# Copyright (C) 2026 satori-5423
+# This file is distributed under the same license as the woman package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: woman 0.3.0\n"
+"Report-Msgid-Bugs-To: develop@satori-5423.com\n"
+"POT-Creation-Date: 2026-12-27 09:55+0000\n"
+"PO-Revision-Date: 2026-12-27 09:50+0000\n"
+"Last-Translator: satori-5423 <develop@satori-5423.com>\n"
+"Language-Team: Simplified Chinese\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: src/cache/translations.rs:9
+msgid "Invalid locale for translation cache path."
+msgstr "翻译缓存路径的 locale 无效。"
+
+#: src/cache/translations.rs:37
+#, rust-format
+msgid "Failed to read cached translation {}: {}"
+msgstr "读取缓存译文 {} 失败：{}"
+
+#: src/cli/mod.rs:43 src/cli/mod.rs:48 src/cli/mod.rs:161 src/docs.rs:31
+#, rust-format
+msgid "Failed to execute man: {}"
+msgstr "执行 man 失败：{}"
+
+#: src/cli/mod.rs:73
+#, rust-format
+msgid "Error executing man -w: {}"
+msgstr "执行 man -w 时出错：{}"
+
+#: src/cli/mod.rs:98 src/cli/mod.rs:138
+#, rust-format
+msgid "Error: {}"
+msgstr "错误：{}"
+
+#: src/cli/mod.rs:103
+msgid ""
+"Error: Active model is not configured.\n"
+"Please set it using: woman model set-model <model_name>"
+msgstr "错误：未配置当前模型。\n请使用以下命令设置：woman model set-model <model_name>"
+
+#: src/cli/mod.rs:114
+msgid "Error: provider configuration was not resolved"
+msgstr "错误：无法解析提供商配置"
+
+#: src/cli/mod.rs:119
+#, rust-format
+msgid "[woman] Translating {} to {} using model {}..."
+msgstr "[woman] 正在翻译 {}（目标语言 {}，模型 {}）..."
+
+#: src/cli/mod.rs:129
+#, rust-format
+msgid "Error reading source file: {}"
+msgstr "读取源文件时出错：{}"
+
+#: src/cli/mod.rs:140
+#, rust-format
+msgid "Error writing cached translation: {}"
+msgstr "写入缓存译文时出错：{}"
+
+#: src/cli/model/key.rs:13
+#, rust-format
+msgid "Error clearing API key: {}"
+msgstr "清除 API 密钥时出错：{}"
+
+#: src/cli/model/key.rs:14
+msgid "API key cleared."
+msgstr "API 密钥已清除。"
+
+#: src/cli/model/key.rs:18
+#, rust-format
+msgid "Error storing API key: {}"
+msgstr "保存 API 密钥时出错：{}"
+
+#: src/cli/model/key.rs:19
+msgid "API key stored in system keyring."
+msgstr "API 密钥已保存到系统密钥环。"
+
+#: src/cli/model/key.rs:29
+msgid ""
+"[woman] warning: passing the API key as an argument exposes it in shell "
+"history; pipe it on stdin instead."
+msgstr "[woman] 警告：通过命令行参数传递 API 密钥会将其暴露在 shell 历史记录中；请改用标准输入管道传入。"
+
+#: src/cli/model/key.rs:39
+#, rust-format
+msgid "Error reading API key from stdin: {}"
+msgstr "从标准输入读取 API 密钥时出错：{}"
+
+#: src/cli/model/key.rs:42
+msgid "Error: no API key provided on stdin."
+msgstr "错误：标准输入未提供 API 密钥。"
+
+#: src/cli/model/list.rs:15
+msgid "[woman] Fetching available models from OpenCode CLI..."
+msgstr "[woman] 正在从 OpenCode CLI 获取可用模型..."
+
+#: src/cli/model/list.rs:21
+#, rust-format
+msgid "[woman] Fetching available models from {}..."
+msgstr "[woman] 正在从 {} 获取可用模型..."
+
+#: src/cli/model/list.rs:28
+#, rust-format
+msgid "Available Models - {}:"
+msgstr "可用模型 - {}："
+
+#: src/cli/model/list.rs:33
+#, rust-format
+msgid "Error fetching models: {}"
+msgstr "获取模型时出错：{}"
+
+#: src/cli/model/list.rs:39
+#, rust-format
+msgid "[woman] warning: could not cache model list: {}"
+msgstr "[woman] 警告：无法缓存模型列表：{}"
+
+#: src/cli/model/list.rs:44
+msgid "(no models returned)"
+msgstr "（未返回模型）"
+
+#: src/cli/model/mod.rs:64
+#, rust-format
+msgid "Error: unknown model subcommand '{}'. Run `woman model help`."
+msgstr "错误：未知的模型子命令 '{}'。请运行 `woman model help`。"
+
+#: src/cli/model/mod.rs:75
+#, rust-format
+msgid "[woman] warning: ignoring extra arguments: {}"
+msgstr "[woman] 警告：忽略多余参数：{}"
+
+#: src/cli/model/mod.rs:89
+#, rust-format
+msgid ""
+"Error: Please specify the {}.\n"
+"Usage: {}"
+msgstr "错误：请指定 {}。\n用法：{}"
+
+#: src/cli/model/mod.rs:97
+#, rust-format
+msgid "Error saving config: {}"
+msgstr "保存配置时出错：{}"
+
+#: src/cli/model/set.rs:8
+msgid "provider"
+msgstr "提供商"
+
+#: src/cli/model/set.rs:24
+#, rust-format
+msgid "Provider updated to: {}"
+msgstr "提供商已更新为：{}"
+
+#: src/cli/model/set.rs:32
+msgid "model name"
+msgstr "模型名称"
+
+#: src/cli/model/set.rs:39
+msgid "Model cleared."
+msgstr "模型已清除。"
+
+#: src/cli/model/set.rs:43
+#, rust-format
+msgid "Model updated to: {}"
+msgstr "模型已更新为：{}"
+
+#: src/cli/model/set.rs:50
+msgid "API base URL"
+msgstr "API 基础 URL"
+
+#: src/cli/model/set.rs:55
+msgid "API URL reset to provider default."
+msgstr "API URL 已重置为提供商默认值。"
+
+#: src/cli/model/set.rs:59
+#, rust-format
+msgid "API URL updated to: {}"
+msgstr "API URL 已更新为：{}"
+
+#: src/cli/model/set.rs:68
+msgid "'enabled' or 'disabled'"
+msgstr "'enabled' 或 'disabled'"
+
+#: src/cli/model/set.rs:73 src/cli/model/set.rs:93
+#, rust-format
+msgid "Error: {}."
+msgstr "错误：{}。"
+
+#: src/cli/model/set.rs:80
+#, rust-format
+msgid "Thinking mode set to: {}"
+msgstr "思考模式已设置为：{}"
+
+#: src/cli/model/set.rs:88
+msgid "reasoning effort"
+msgstr "推理强度"
+
+#: src/cli/model/set.rs:101
+#, rust-format
+msgid "Reasoning effort set to: {}"
+msgstr "推理强度已设置为：{}"
+
+#: src/cli/model/set.rs:111
+msgid "context length"
+msgstr "上下文长度"
+
+#: src/cli/model/set.rs:116
+msgid "Error: context length must be a positive integer."
+msgstr "错误：上下文长度必须是正整数。"
+
+#: src/cli/model/set.rs:118
+msgid "Error: context length must be at least 1024."
+msgstr "错误：上下文长度至少为 1024。"
+
+#: src/cli/model/set.rs:125
+msgid "Error: context settings are only supported by the Ollama provider."
+msgstr "错误：上下文设置仅支持 Ollama 提供商。"
+
+#: src/cli/model/set.rs:133
+#, rust-format
+msgid "Ollama context set to: {}"
+msgstr "Ollama 上下文已设置为：{}"
+
+#: src/cli/model/set.rs:146
+#, rust-format
+msgid "Error: thinking settings are not supported by provider '{}'."
+msgstr "错误：提供商 '{}' 不支持思考设置。"
+
+#: src/cli/model/show.rs:13
+#, rust-format
+msgid "Provider:     {}"
+msgstr "提供商：     {}"
+
+#: src/cli/model/show.rs:18
+#, rust-format
+msgid "Active Model: {}"
+msgstr "当前模型：{}"
+
+#: src/cli/model/show.rs:20 src/cli/model/show.rs:70
+msgid "<not set>"
+msgstr "<未设置>"
+
+#: src/cli/model/show.rs:27
+msgid "API URL:      <OpenCode CLI>"
+msgstr "API URL：      <OpenCode CLI>"
+
+#: src/cli/model/show.rs:31
+#, rust-format
+msgid "API URL:      {}"
+msgstr "API URL：      {}"
+
+#: src/cli/model/show.rs:34
+msgid "(custom override)"
+msgstr "（自定义覆盖）"
+
+#: src/cli/model/show.rs:39
+#, rust-format
+msgid "[woman] warning: {}"
+msgstr "[woman] 警告：{}"
+
+#: src/cli/model/show.rs:44 src/cli/model/show.rs:47
+#, rust-format
+msgid "API Key:      {}"
+msgstr "API 密钥：      {}"
+
+#: src/cli/model/show.rs:51
+#, rust-format
+msgid "Thinking:     {}"
+msgstr "思考模式：     {}"
+
+#: src/cli/model/show.rs:55
+#, rust-format
+msgid "Effort:       {}"
+msgstr "推理强度：       {}"
+
+#: src/cli/model/show.rs:62
+#, rust-format
+msgid "Ollama Context: {}"
+msgstr "Ollama 上下文：{}"
+
+#: src/config/mod.rs:59
+#, rust-format
+msgid "[woman] Warning: could not determine config path: {}"
+msgstr "[woman] 警告：无法确定配置路径：{}"
+
+#: src/config/mod.rs:71
+#, rust-format
+msgid "[woman] Warning: could not create config {}: {}"
+msgstr "[woman] 警告：无法创建配置 {}：{}"
+
+#: src/config/mod.rs:85
+#, rust-format
+msgid "[woman] Warning: could not read config {}: {}"
+msgstr "[woman] 警告：无法读取配置 {}：{}"
+
+#: src/config/mod.rs:99 src/config/mod.rs:118
+#, rust-format
+msgid "[woman] Warning: config {} is invalid: {}"
+msgstr "[woman] 警告：配置 {} 无效：{}"
+
+#: src/config/mod.rs:129
+msgid "[woman] API key moved to system keyring."
+msgstr "[woman] API 密钥已移至系统密钥环。"
+
+#: src/config/mod.rs:133
+#, rust-format
+msgid ""
+"[woman] Warning: API key stored in system keyring, but could not remove it "
+"from {}: {}"
+msgstr "[woman] 警告：API 密钥已保存到系统密钥环，但无法从 {} 中移除：{}"
+
+#: src/config/mod.rs:141
+#, rust-format
+msgid ""
+"[woman] Warning: could not move the plaintext API key from {} to the system "
+"keyring: {}. Use `woman model set-key` to store it again."
+msgstr "[woman] 警告：无法将明文 API 密钥从 {} 移至系统密钥环：{}。请再次运行 `woman model set-key` 保存。"
+
+#: src/config/mod.rs:158
+#, rust-format
+msgid "Failed to serialize config: {}"
+msgstr "序列化配置失败：{}"
+
+#: src/config/options.rs:23
+msgid "enabled"
+msgstr "启用"
+
+#: src/config/options.rs:24
+msgid "disabled"
+msgstr "禁用"
+
+#: src/config/options.rs:36
+msgid "thinking mode must be 'enabled' or 'disabled'"
+msgstr "思考模式必须是 'enabled' 或 'disabled'"
+
+#: src/config/options.rs:61
+msgid "low"
+msgstr "低"
+
+#: src/config/options.rs:62
+msgid "high"
+msgstr "高"
+
+#: src/config/options.rs:63
+msgid "max"
+msgstr "最大"
+
+#: src/config/options.rs:76
+msgid "effort must be one of: low, high, max"
+msgstr "推理强度必须是以下之一：low、high、max"
+
+#: src/man/page.rs:13
+#, rust-format
+msgid "Failed to read file {}: {}"
+msgstr "读取文件 {} 失败：{}"
+
+#: src/man/page.rs:19
+#, rust-format
+msgid "Failed to read man page {}: {}"
+msgstr "读取手册页 {} 失败：{}"
+
+#: src/man/page.rs:34
+#, rust-format
+msgid "invalid gzip data: {}"
+msgstr "gzip 数据无效：{}"
+
+#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:71
+#, rust-format
+msgid "Failed to create HTTP client: {}"
+msgstr "创建 HTTP 客户端失败：{}"
+
+#: src/models/api.rs:42
+#, rust-format
+msgid "HTTP request to {} failed: {}"
+msgstr "向 {} 发送 HTTP 请求失败：{}"
+
+#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:103
+#, rust-format
+msgid "API returned error status ({}): {}"
+msgstr "API 返回错误状态（{}）：{}"
+
+#: src/models/api.rs:58
+#, rust-format
+msgid "Failed to read response text: {}"
+msgstr "读取响应文本失败：{}"
+
+#: src/models/api.rs:67
+#, rust-format
+msgid "Failed to parse models JSON response: {}. Response was: {}"
+msgstr "解析模型 JSON 响应失败：{}。响应内容：{}"
+
+#: src/models/mod.rs:84
+#, rust-format
+msgid "Error: unknown provider '{}'. Available providers: {}"
+msgstr "错误：未知提供商 '{}'。可用提供商：{}"
+
+#: src/models/mod.rs:98
+msgid ""
+"Error: API key is not configured.\n"
+"Please set one with: woman model set-key <api_key>"
+msgstr "错误：未配置 API 密钥。\n请使用以下命令设置：woman model set-key <api_key>"
+
+#: src/models/ollama.rs:106 src/translation/mod.rs:88
+#, rust-format
+msgid "HTTP request failed: {}"
+msgstr "HTTP 请求失败：{}"
+
+#: src/models/ollama.rs:110 src/translation/response.rs:23
+#, rust-format
+msgid "Failed to read response body: {}"
+msgstr "读取响应正文失败：{}"
+
+#: src/models/ollama.rs:121
+#, rust-format
+msgid "Failed to parse Ollama response: {}. Response was: {}"
+msgstr "解析 Ollama 响应失败：{}。响应内容：{}"
+
+#: src/models/ollama.rs:126
+msgid "Ollama returned no content"
+msgstr "Ollama 未返回任何内容"
+
+#: src/models/opencode.rs:40 src/models/opencode_go.rs:42
+msgid "<OpenCode CLI>"
+msgstr "<OpenCode CLI>"
+
+#: src/models/opencode.rs:51
+msgid "woman translation"
+msgstr "woman 翻译"
+
+#: src/models/opencode.rs:67 src/models/opencode.rs:83
+#, rust-format
+msgid "Failed to run OpenCode CLI: {}"
+msgstr "运行 OpenCode CLI 失败：{}"
+
+#: src/models/opencode.rs:88 src/models/opencode_cli.rs:150
+#, rust-format
+msgid "OpenCode CLI failed: {}"
+msgstr "OpenCode CLI 执行失败：{}"
+
+#: src/models/opencode.rs:107 src/models/opencode.rs:116
+#, rust-format
+msgid "[woman] warning: failed to delete temporary OpenCode session {}: {}"
+msgstr "[woman] 警告：删除临时 OpenCode 会话 {} 失败：{}"
+
+#: src/models/opencode_cli.rs:148
+msgid "OpenCode CLI failed without an error message"
+msgstr "OpenCode CLI 执行失败，且未提供错误消息"
+
+#: src/models/opencode_cli.rs:155
+msgid "OpenCode CLI returned no text"
+msgstr "OpenCode CLI 未返回任何文本"
+
+#: src/models/opencode_go.rs:33
+msgid ""
+"Error: API key is not configured for OpenCode Go, and no active OpenCode CLI "
+"credential was found.\n"
+"Sign in with OpenCode or set a key with: woman model set-key <api_key>"
+msgstr "错误：未配置 OpenCode Go 的 API 密钥，也未找到有效的 OpenCode CLI 凭据。\n请登录 OpenCode，或使用以下命令设置密钥：woman model set-key <api_key>"
+
+#: src/system/files.rs:14
+#, rust-format
+msgid "Path has no parent: {}"
+msgstr "路径没有父目录：{}"
+
+#: src/system/files.rs:17
+#, rust-format
+msgid "Failed to create directory {}: {}"
+msgstr "创建目录 {} 失败：{}"
+
+#: src/system/files.rs:28 src/system/files.rs:69
+#, rust-format
+msgid "Failed to write {}: {}"
+msgstr "写入 {} 失败：{}"
+
+#: src/system/files.rs:42
+#, rust-format
+msgid "Failed to move file into place at {}: {}"
+msgstr "无法将文件移动到 {}：{}"
+
+#: src/system/files.rs:61
+#, rust-format
+msgid "Failed to create {}: {}"
+msgstr "创建 {} 失败：{}"
+
+#: src/system/paths.rs:21
+msgid "HOME environment variable is not set"
+msgstr "未设置 HOME 环境变量"
+
+#: src/system/secrets.rs:13
+#, rust-format
+msgid "woman API key ({})"
+msgstr "woman API 密钥（{}）"
+
+#: src/system/secrets.rs:41
+#, rust-format
+msgid "Failed to start secret-tool (install libsecret): {}"
+msgstr "启动 secret-tool 失败（请安装 libsecret）：{}"
+
+#: src/system/secrets.rs:50
+msgid "Failed to open secret-tool stdin"
+msgstr "无法打开 secret-tool 的标准输入"
+
+#: src/system/secrets.rs:53
+#, rust-format
+msgid "Failed to send API key to secret-tool: {}"
+msgstr "向 secret-tool 发送 API 密钥失败：{}"
+
+#: src/system/secrets.rs:61
+#, rust-format
+msgid "Failed to run secret-tool: {}"
+msgstr "运行 secret-tool 失败：{}"
+
+#: src/system/secrets.rs:66
+#, rust-format
+msgid "Failed to store API key in system keyring: {}"
+msgstr "将 API 密钥保存到系统密钥环失败：{}"
+
+#: src/system/secrets.rs:82 src/system/secrets.rs:116
+#, rust-format
+msgid "Failed to run secret-tool (install libsecret): {}"
+msgstr "运行 secret-tool 失败（请安装 libsecret）：{}"
+
+#: src/system/secrets.rs:100
+#, rust-format
+msgid "Failed to read API key from system keyring: {}"
+msgstr "从系统密钥环读取 API 密钥失败：{}"
+
+#: src/system/secrets.rs:131
+#, rust-format
+msgid "Failed to remove API key from system keyring: {}"
+msgstr "从系统密钥环移除 API 密钥失败：{}"
+
+#: src/translation/debug.rs:19
+#, rust-format
+msgid "[woman] raw response saved to {}"
+msgstr "[woman] 原始响应已保存到 {}"
+
+#: src/translation/debug.rs:26
+#, rust-format
+msgid "[woman] warning: could not save debug response: {}"
+msgstr "[woman] 警告：无法保存调试响应：{}"
+
+#: src/translation/document.rs:50
+#, rust-format
+msgid "invalid translation segment id: {}"
+msgstr "无效的翻译片段 ID：{}"
+
+#: src/translation/document.rs:206
+#, rust-format
+msgid "Failed to serialize translation request: {}"
+msgstr "序列化翻译请求失败：{}"
+
+#: src/translation/document.rs:242
+#, rust-format
+msgid "Failed to parse translation JSON response: {}"
+msgstr "解析翻译 JSON 响应失败：{}"
+
+#: src/translation/document.rs:245
+msgid "empty response"
+msgstr "空响应"
+
+#: src/translation/document.rs:255
+#, rust-format
+msgid "unexpected translation segment id: {}"
+msgstr "意外的翻译片段 ID：{}"
+
+#: src/translation/document.rs:261
+#, rust-format
+msgid "duplicate translation segment id: {}"
+msgstr "重复的翻译片段 ID：{}"
+
+#: src/translation/document.rs:279
+#, rust-format
+msgid "translation segment {} contains an unexpected roff escape"
+msgstr "翻译片段 {} 包含意外的 roff 转义"
+
+#: src/translation/document.rs:808 src/translation/document.rs:822
+#, rust-format
+msgid "unexpected placeholder [[{}]] in translation segment {}"
+msgstr "意外的占位符 [[{}]] 出现在翻译片段 {}"
+
+#: src/translation/document.rs:831
+#, rust-format
+msgid "malformed placeholder in translation segment {}"
+msgstr "翻译片段 {} 中存在格式错误的占位符"
+
+#: src/translation/document.rs:843
+#, rust-format
+msgid "missing placeholder in translation segment {}"
+msgstr "翻译片段 {} 缺少占位符"
+
+#: src/translation/mod.rs:93
+#, rust-format
+msgid "[woman][timing] request sent: {}s"
+msgstr "[woman][timing] 请求已发送：{}s"
+
+#: src/translation/mod.rs:114
+#, rust-format
+msgid "[woman][timing] response body received: {}s ({} bytes)"
+msgstr "[woman][timing] 已接收响应正文：{}s（{} 字节）"
+
+#: src/translation/mod.rs:128
+#, rust-format
+msgid "[woman][timing] response parsed: {}s"
+msgstr "[woman][timing] 响应已解析：{}s"
+
+#: src/translation/parse.rs:23
+msgid "API response contained no choices"
+msgstr "API 响应不包含任何选项"
+
+#: src/translation/parse.rs:29
+msgid ""
+"Failed to parse API response: expected a JSON chat completion or SSE stream"
+msgstr "解析 API 响应失败：应为 JSON 对话补全或 SSE 流"
+
+#: src/translation/parse.rs:35
+msgid "API streaming response contained no content"
+msgstr "API 流式响应不包含任何内容"
+
+#: src/translation/parse.rs:81
+#, rust-format
+msgid "API streaming error: {}"
+msgstr "API 流式错误：{}"
+
+#: src/translation/parse.rs:84
+#, rust-format
+msgid "Failed to parse streaming response: {}"
+msgstr "解析流式响应失败：{}"
+
+#: src/translation/response.rs:36
+#, rust-format
+msgid ""
+"API response exceeded the {} byte safety cap (source was {} bytes); the "
+"model appears to be generating an abnormally large amount of output. Try a "
+"different model with `woman model set-model <name>`, or inspect the raw "
+"response with WOMAN_DEBUG=1."
+msgstr "API 响应超过 {} 字节安全上限（源文件为 {} 字节）；模型似乎生成了异常大量的输出。请使用 `woman model set-model <name>` 尝试其他模型，或设置 WOMAN_DEBUG=1 查看原始响应。"

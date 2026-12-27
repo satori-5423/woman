@@ -1,6 +1,7 @@
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
+use crate::i18n::tr_args;
 use crate::system::locale::is_chinese_locale;
 use crate::system::{files, locale, paths};
 use crate::translation::formatting;
@@ -27,5 +28,5 @@ pub fn open_help() -> Result<(), String> {
     files::write_atomic(&path, content.as_bytes(), false)?;
 
     let error = Command::new("man").arg("-l").arg(&path).exec();
-    Err(format!("Failed to execute man: {}", error))
+    Err(tr_args("Failed to execute man: {}", &[error.to_string()]))
 }

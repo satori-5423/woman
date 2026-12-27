@@ -5,6 +5,7 @@ use std::path::Path;
 use crate::cache::translations::{path_for, write};
 use crate::config;
 use crate::docs;
+use crate::i18n::{tr, tr_args};
 use crate::man::{args as man_args, page as manpage};
 use crate::models;
 use crate::system::locale;
@@ -39,12 +40,12 @@ fn run_man(args: &[String]) -> Result<i32, String> {
 
     if args.len() == 1 {
         let err = std::process::Command::new("man").exec();
-        return Err(format!("Failed to execute man: {}", err));
+        return Err(tr_args("Failed to execute man: {}", &[err.to_string()]));
     }
 
     if locale::is_english_locale(&locale) || parsed_args.bypass {
         let err = std::process::Command::new("man").args(&lookup_args).exec();
-        return Err(format!("Failed to execute man: {}", err));
+        return Err(tr_args("Failed to execute man: {}", &[err.to_string()]));
     }
 
     let output = {
@@ -69,7 +70,7 @@ fn run_man(args: &[String]) -> Result<i32, String> {
         cmd.output()
     };
 
-    let output = output.map_err(|e| format!("Error executing man -w: {}", e))?;
+    let output = output.map_err(|e| tr_args("Error executing man -w: {}", &[e.to_string()]))?;
 
     if !output.status.success() {
         let _ = std::io::stderr().write_all(&output.stderr);
@@ -94,14 +95,13 @@ fn run_man(args: &[String]) -> Result<i32, String> {
     for path_str in &original_paths {
         let original_path = Path::new(path_str);
         let cached_path =
-            path_for(original_path, &locale).map_err(|error| format!("Error: {}", error))?;
+            path_for(original_path, &locale).map_err(|error| tr_args("Error: {}", &[error]))?;
 
         if parsed_args.retranslate || !cached_path.exists() {
             if cfg.active_model.is_empty() {
-                return Err(
-                    "Error: Active model is not configured.\nPlease set it using: woman model set-model <model_name>"
-                        .to_string(),
-                );
+                return Err(tr(
+                    "Error: Active model is not configured.\nPlease set it using: woman model set-model <model_name>",
+                ));
             }
             if runtime.is_none() {
                 let provider = models::resolve_provider(&cfg.provider)?;
@@ -111,17 +111,22 @@ fn run_man(args: &[String]) -> Result<i32, String> {
             }
             let (provider, api_url, api_key) = runtime
                 .as_ref()
-                .ok_or_else(|| "Error: provider configuration was not resolved".to_string())?;
+                .ok_or_else(|| tr("Error: provider configuration was not resolved"))?;
 
             eprintln!(
-                "[woman] Translating {} to {} using model {}...",
-                original_path.display(),
-                locale,
-                cfg.active_model
+                "{}",
+                tr_args(
+                    "[woman] Translating {} to {} using model {}...",
+                    &[
+                        original_path.display().to_string(),
+                        locale.clone(),
+                        cfg.active_model.clone(),
+                    ],
+                )
             );
 
             let raw_content = manpage::read(original_path)
-                .map_err(|error| format!("Error reading source file: {}", error))?;
+                .map_err(|error| tr_args("Error reading source file: {}", &[error]))?;
             let translated_content = translation::translate_man_page(
                 &raw_content,
                 &locale,
@@ -130,9 +135,9 @@ fn run_man(args: &[String]) -> Result<i32, String> {
                 api_url,
                 api_key,
             )
-            .map_err(|error| format!("Error: {}", error))?;
+            .map_err(|error| tr_args("Error: {}", &[error]))?;
             write(&cached_path, &translated_content)
-                .map_err(|error| format!("Error writing cached translation: {}", error))?;
+                .map_err(|error| tr_args("Error writing cached translation: {}", &[error]))?;
         }
 
         translated_paths.push(cached_path);
@@ -153,5 +158,5 @@ fn run_man(args: &[String]) -> Result<i32, String> {
     }
 
     let err = std::process::Command::new("man").args(&final_args).exec();
-    Err(format!("Failed to execute man: {}", err))
+    Err(tr_args("Failed to execute man: {}", &[err.to_string()]))
 }

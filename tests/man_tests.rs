@@ -145,6 +145,11 @@ mod page {
     #[test]
     fn rejects_corrupt_gzip_content() {
         let error = decode(&[0x1f, 0x8b, 0x08, 0x00, 0xff]).unwrap_err();
-        assert!(error.contains("invalid gzip data"));
+        let prefix = woman::i18n::tr("invalid gzip data: {}")
+            .split("{}")
+            .next()
+            .unwrap()
+            .to_string();
+        assert!(error.contains(&prefix), "error: {error}");
     }
 }

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{tr, tr_args};
 use crate::translation::formatting::{
     self, is_control_line, is_macro_with_boundary, protected_lines, split_roff_lines,
     trim_end_roff_whitespace,
@@ -44,9 +45,12 @@ impl SegmentId {
     fn as_usize(&self) -> Result<usize, String> {
         match self {
             Self::Number(id) => Ok(*id),
-            Self::String(id) => id
-                .parse()
-                .map_err(|_| format!("invalid translation segment id: {}", id)),
+            Self::String(id) => id.parse().map_err(|_| {
+                tr_args(
+                    "invalid translation segment id: {}",
+                    std::slice::from_ref(id),
+                )
+            }),
         }
     }
 }
@@ -197,8 +201,12 @@ impl PreparedDocument {
                 })
                 .collect(),
         };
-        serde_json::to_string(&request)
-            .map_err(|error| format!("Failed to serialize translation request: {}", error))
+        serde_json::to_string(&request).map_err(|error| {
+            tr_args(
+                "Failed to serialize translation request: {}",
+                &[error.to_string()],
+            )
+        })
     }
 
     pub fn apply_response(&self, response: &str) -> Result<String, String> {
@@ -230,11 +238,11 @@ impl PreparedDocument {
             }
         }
 
-        Err(format!(
+        Err(tr_args(
             "Failed to parse translation JSON response: {}",
-            last_error
+            &[last_error
                 .map(|error| error.to_string())
-                .unwrap_or_else(|| "empty response".to_string())
+                .unwrap_or_else(|| tr("empty response"))],
         ))
     }
 
@@ -243,10 +251,16 @@ impl PreparedDocument {
         for segment in translations {
             let id = segment.id.as_usize()?;
             if id >= self.segments.len() {
-                return Err(format!("unexpected translation segment id: {}", id));
+                return Err(tr_args(
+                    "unexpected translation segment id: {}",
+                    &[id.to_string()],
+                ));
             }
             if by_id.insert(id, segment.text).is_some() {
-                return Err(format!("duplicate translation segment id: {}", id));
+                return Err(tr_args(
+                    "duplicate translation segment id: {}",
+                    &[id.to_string()],
+                ));
             }
         }
 
@@ -261,9 +275,9 @@ impl PreparedDocument {
                         continue;
                     };
                     if translated.contains('\\') {
-                        return Err(format!(
+                        return Err(tr_args(
                             "translation segment {} contains an unexpected roff escape",
-                            segment.id
+                            &[segment.id.to_string()],
                         ));
                     }
                     let translated = translated.replace(['\r', '\n'], " ");
@@ -790,9 +804,9 @@ fn restore_placeholders(
         if rest.starts_with("[[") {
             if let Some((placeholder, consumed)) = parse_placeholder(rest) {
                 if placeholder >= placeholders.len() || used[placeholder] {
-                    return Err(format!(
+                    return Err(tr_args(
                         "unexpected placeholder [[{}]] in translation segment {}",
-                        placeholder, segment_id
+                        &[placeholder.to_string(), segment_id.to_string()],
                     ));
                 }
                 used[placeholder] = true;
@@ -804,18 +818,18 @@ fn restore_placeholders(
                 && let Some((placeholder, _)) = parse_placeholder(&rest[1..])
             {
                 if placeholder >= placeholders.len() || used[placeholder] {
-                    return Err(format!(
+                    return Err(tr_args(
                         "unexpected placeholder [[{}]] in translation segment {}",
-                        placeholder, segment_id
+                        &[placeholder.to_string(), segment_id.to_string()],
                     ));
                 }
                 output.push('[');
                 index += 1;
                 continue;
             }
-            return Err(format!(
+            return Err(tr_args(
                 "malformed placeholder in translation segment {}",
-                segment_id
+                &[segment_id.to_string()],
             ));
         }
 
@@ -825,9 +839,9 @@ fn restore_placeholders(
     }
 
     if used.iter().any(|used| !*used) {
-        return Err(format!(
+        return Err(tr_args(
             "missing placeholder in translation segment {}",
-            segment_id
+            &[segment_id.to_string()],
         ));
     }
 

@@ -2,6 +2,11 @@ use serde_json::{Value, json};
 use woman::translation::document::PreparedDocument;
 use woman::translation::parse::{extract_translation, is_sse_done_line, parse_sse_stream};
 
+fn tr_args(msgid: &str, args: &[&str]) -> String {
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+    woman::i18n::tr_args(msgid, &args)
+}
+
 #[test]
 fn detects_sse_done_line() {
     assert!(is_sse_done_line(b"data: [DONE]\n"));
@@ -41,7 +46,12 @@ fn reports_sse_api_error() {
 fn rejects_invalid_sse_json() {
     let body = "data: not-json\n\n";
     let error = parse_sse_stream(body).unwrap_err();
-    assert!(error.contains("Failed to parse streaming response"));
+    let prefix = woman::i18n::tr("Failed to parse streaming response: {}")
+        .split("{}")
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(error.contains(&prefix), "error: {error}");
 }
 
 #[test]
@@ -49,7 +59,9 @@ fn rejects_non_json_non_sse_response() {
     for body in [&b"not json at all"[..], b"<html>bad gateway</html>", b""] {
         let error = extract_translation(body).unwrap_err();
         assert!(
-            error.contains("Failed to parse API response"),
+            error.contains(&woman::i18n::tr(
+                "Failed to parse API response: expected a JSON chat completion or SSE stream"
+            )),
             "body: {:?}, error: {error}",
             String::from_utf8_lossy(body)
         );
@@ -346,14 +358,23 @@ fn rejects_broken_placeholders_and_keeps_omitted_segments() {
     let error = document
         .apply_response(r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":"粗体"}]}"#)
         .unwrap_err();
-    assert!(error.contains("missing placeholder"));
+    assert_eq!(
+        error,
+        tr_args("missing placeholder in translation segment {}", &["1"])
+    );
 
     let error = document
         .apply_response(
             r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":"[[7]]粗体[[0]]"}]}"#,
         )
         .unwrap_err();
-    assert!(error.contains("unexpected placeholder"));
+    assert_eq!(
+        error,
+        tr_args(
+            "unexpected placeholder [[{}]] in translation segment {}",
+            &["7", "1"]
+        )
+    );
 
     let restored = document
         .apply_response(r#"{"translations":[{"id":0,"text":"名称"}]}"#)
@@ -392,9 +413,10 @@ fn rejects_malformed_placeholder_shaped_tokens() {
             ]
         });
         let error = document.apply_response(&response.to_string()).unwrap_err();
-        assert!(
-            error.contains("malformed placeholder"),
-            "text: {text}, error: {error}"
+        assert_eq!(
+            error,
+            tr_args("malformed placeholder in translation segment {}", &["1"]),
+            "text: {text}"
         );
     }
 }
@@ -527,7 +549,13 @@ fn rejects_model_generated_roff_escapes() {
         ]
     });
     let error = document.apply_response(&response.to_string()).unwrap_err();
-    assert!(error.contains("unexpected roff escape"), "error: {error}");
+    assert_eq!(
+        error,
+        tr_args(
+            "translation segment {} contains an unexpected roff escape",
+            &["1"]
+        )
+    );
 }
 
 #[test]

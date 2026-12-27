@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::i18n::{tr, tr_args};
+
 use super::request::ChatResponse;
 
 // Match an SSE data line whose payload is exactly `[DONE]`.
@@ -18,20 +20,19 @@ pub fn extract_translation(body: &[u8]) -> Result<String, String> {
         let choice = parsed
             .choices
             .first()
-            .ok_or_else(|| "API response contained no choices".to_string())?;
+            .ok_or_else(|| tr("API response contained no choices"))?;
         return Ok(choice.message.content.clone());
     }
 
     if !body_text.lines().any(|line| line.starts_with("data:")) {
-        return Err(
-            "Failed to parse API response: expected a JSON chat completion or SSE stream"
-                .to_string(),
-        );
+        return Err(tr(
+            "Failed to parse API response: expected a JSON chat completion or SSE stream",
+        ));
     }
 
     let content = parse_sse_stream(&body_text)?;
     if content.is_empty() {
-        return Err("API streaming response contained no content".to_string());
+        return Err(tr("API streaming response contained no content"));
     }
     Ok(content)
 }
@@ -77,11 +78,11 @@ pub fn parse_sse_stream(body: &str) -> Result<String, String> {
                 if let Ok(value) = serde_json::from_str::<serde_json::Value>(data)
                     && let Some(error) = value.get("error")
                 {
-                    return Err(format!("API streaming error: {}", error));
+                    return Err(tr_args("API streaming error: {}", &[error.to_string()]));
                 }
-                return Err(format!(
+                return Err(tr_args(
                     "Failed to parse streaming response: {}",
-                    chunk_error
+                    &[chunk_error.to_string()],
                 ));
             }
         }

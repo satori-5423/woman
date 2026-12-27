@@ -50,7 +50,9 @@ fn rejects_unsafe_locale_cache_components() {
     ] {
         let error = path_for(original, locale).unwrap_err();
         assert!(
-            error.contains("Invalid locale"),
+            error.contains(&woman::i18n::tr(
+                "Invalid locale for translation cache path."
+            )),
             "locale: {locale:?}, error: {error}"
         );
     }

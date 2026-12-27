@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
@@ -16,6 +17,13 @@ impl ThinkingMode {
             Self::Disabled => "disabled",
         }
     }
+
+    pub fn display(self) -> String {
+        match self {
+            Self::Enabled => tr("enabled"),
+            Self::Disabled => tr("disabled"),
+        }
+    }
 }
 
 impl FromStr for ThinkingMode {
@@ -25,7 +33,7 @@ impl FromStr for ThinkingMode {
         match value.to_ascii_lowercase().as_str() {
             "enabled" => Ok(Self::Enabled),
             "disabled" => Ok(Self::Disabled),
-            _ => Err("thinking mode must be 'enabled' or 'disabled'".to_string()),
+            _ => Err(tr("thinking mode must be 'enabled' or 'disabled'")),
         }
     }
 }
@@ -47,6 +55,14 @@ impl ReasoningEffort {
             Self::Max => "max",
         }
     }
+
+    pub fn display(self) -> String {
+        match self {
+            Self::Low => tr("low"),
+            Self::High => tr("high"),
+            Self::Max => tr("max"),
+        }
+    }
 }
 
 impl FromStr for ReasoningEffort {
@@ -57,7 +73,7 @@ impl FromStr for ReasoningEffort {
             "low" => Ok(Self::Low),
             "high" => Ok(Self::High),
             "max" => Ok(Self::Max),
-            _ => Err("effort must be one of: low, high, max".to_string()),
+            _ => Err(tr("effort must be one of: low, high, max")),
         }
     }
 }

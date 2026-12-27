@@ -3,22 +3,32 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use crate::i18n::tr_args;
+
 // Write a file atomically via a temporary file in the same directory.
 //
 // When `private` is true, the file is created with owner-only permissions.
 pub fn write_atomic(path: &Path, content: &[u8], private: bool) -> Result<(), String> {
     let parent = path
         .parent()
-        .ok_or_else(|| format!("Path has no parent: {}", path.display()))?;
-    fs::create_dir_all(parent)
-        .map_err(|error| format!("Failed to create directory {}: {}", parent.display(), error))?;
+        .ok_or_else(|| tr_args("Path has no parent: {}", &[path.display().to_string()]))?;
+    fs::create_dir_all(parent).map_err(|error| {
+        tr_args(
+            "Failed to create directory {}: {}",
+            &[parent.display().to_string(), error.to_string()],
+        )
+    })?;
 
     let temp_path = temporary_path(path);
     let write_result = if private {
         write_private(&temp_path, content)
     } else {
-        fs::write(&temp_path, content)
-            .map_err(|error| format!("Failed to write {}: {}", temp_path.display(), error))
+        fs::write(&temp_path, content).map_err(|error| {
+            tr_args(
+                "Failed to write {}: {}",
+                &[temp_path.display().to_string(), error.to_string()],
+            )
+        })
     };
 
     if let Err(error) = write_result {
@@ -28,10 +38,9 @@ pub fn write_atomic(path: &Path, content: &[u8], private: bool) -> Result<(), St
 
     if let Err(error) = fs::rename(&temp_path, path) {
         let _ = fs::remove_file(&temp_path);
-        return Err(format!(
+        return Err(tr_args(
             "Failed to move file into place at {}: {}",
-            path.display(),
-            error
+            &[path.display().to_string(), error.to_string()],
         ));
     }
 
@@ -47,12 +56,20 @@ fn write_private(path: &Path, content: &[u8]) -> Result<(), String> {
         options.mode(0o600);
     }
 
-    let mut file = options
-        .open(path)
-        .map_err(|error| format!("Failed to create {}: {}", path.display(), error))?;
+    let mut file = options.open(path).map_err(|error| {
+        tr_args(
+            "Failed to create {}: {}",
+            &[path.display().to_string(), error.to_string()],
+        )
+    })?;
     file.write_all(content)
         .and_then(|()| file.sync_all())
-        .map_err(|error| format!("Failed to write {}: {}", path.display(), error))
+        .map_err(|error| {
+            tr_args(
+                "Failed to write {}: {}",
+                &[path.display().to_string(), error.to_string()],
+            )
+        })
 }
 
 fn temporary_path(path: &Path) -> PathBuf {

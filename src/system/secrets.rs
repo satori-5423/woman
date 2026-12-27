@@ -1,6 +1,8 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use crate::i18n::{tr, tr_args};
+
 const SERVICE: &str = "woman";
 
 fn secret_tool() -> String {
@@ -8,7 +10,7 @@ fn secret_tool() -> String {
 }
 
 fn label(provider: &str) -> String {
-    format!("woman API key ({})", provider)
+    tr_args("woman API key ({})", &[provider.to_string()])
 }
 
 fn lookup_args(provider: &str) -> [&str; 5] {
@@ -34,27 +36,35 @@ pub fn set_api_key(provider: &str, api_key: &str) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Failed to start secret-tool (install libsecret): {}", error))?;
+        .map_err(|error| {
+            tr_args(
+                "Failed to start secret-tool (install libsecret): {}",
+                &[error.to_string()],
+            )
+        })?;
 
     {
         let mut stdin = child
             .stdin
             .take()
-            .ok_or_else(|| "Failed to open secret-tool stdin".to_string())?;
-        stdin
-            .write_all(api_key.as_bytes())
-            .map_err(|error| format!("Failed to send API key to secret-tool: {}", error))?;
+            .ok_or_else(|| tr("Failed to open secret-tool stdin"))?;
+        stdin.write_all(api_key.as_bytes()).map_err(|error| {
+            tr_args(
+                "Failed to send API key to secret-tool: {}",
+                &[error.to_string()],
+            )
+        })?;
     }
 
     let output = child
         .wait_with_output()
-        .map_err(|error| format!("Failed to run secret-tool: {}", error))?;
+        .map_err(|error| tr_args("Failed to run secret-tool: {}", &[error.to_string()]))?;
     if output.status.success() {
         Ok(())
     } else {
-        Err(format!(
+        Err(tr_args(
             "Failed to store API key in system keyring: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
+            &[String::from_utf8_lossy(&output.stderr).trim().to_string()],
         ))
     }
 }
@@ -68,9 +78,9 @@ pub fn get_api_key(provider: &str) -> Result<Option<String>, String> {
         Ok(output) => output,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
-            return Err(format!(
+            return Err(tr_args(
                 "Failed to run secret-tool (install libsecret): {}",
-                error
+                &[error.to_string()],
             ));
         }
     };
@@ -86,9 +96,9 @@ pub fn get_api_key(provider: &str) -> Result<Option<String>, String> {
     if stderr.trim().is_empty() {
         Ok(None)
     } else {
-        Err(format!(
+        Err(tr_args(
             "Failed to read API key from system keyring: {}",
-            stderr.trim()
+            &[stderr.trim().to_string()],
         ))
     }
 }
@@ -102,9 +112,9 @@ pub fn clear_api_key(provider: &str) -> Result<(), String> {
         Ok(output) => output,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => {
-            return Err(format!(
+            return Err(tr_args(
                 "Failed to run secret-tool (install libsecret): {}",
-                error
+                &[error.to_string()],
             ));
         }
     };
@@ -117,9 +127,9 @@ pub fn clear_api_key(provider: &str) -> Result<(), String> {
     if stderr.trim().is_empty() {
         Ok(())
     } else {
-        Err(format!(
+        Err(tr_args(
             "Failed to remove API key from system keyring: {}",
-            stderr.trim()
+            &[stderr.trim().to_string()],
         ))
     }
 }

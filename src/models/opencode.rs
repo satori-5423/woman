@@ -5,6 +5,7 @@ use super::opencode_cli::{
 };
 use super::{ModelInfo, ModelProvider, Transport};
 use crate::config::Config;
+use crate::i18n::{tr, tr_args};
 
 pub struct OpenCode;
 
@@ -35,8 +36,8 @@ impl ModelProvider for OpenCode {
         list_models()
     }
 
-    fn credential_hint(&self, _configured_key: &str) -> Option<&'static str> {
-        super::opencode_cli::is_available().then_some("<OpenCode CLI>")
+    fn credential_hint(&self, _configured_key: &str) -> Option<String> {
+        super::opencode_cli::is_available().then(|| crate::i18n::tr("<OpenCode CLI>"))
     }
 }
 
@@ -47,6 +48,7 @@ pub fn chat(config: &Config, system_prompt: &str, user_content: &str) -> Result<
         system_prompt, user_content
     );
 
+    let title = tr("woman translation");
     let output = Command::new("opencode")
         .args([
             "run",
@@ -54,7 +56,7 @@ pub fn chat(config: &Config, system_prompt: &str, user_content: &str) -> Result<
             "json",
             "--archived",
             "--title",
-            "woman translation",
+            &title,
             "--agent",
             "plan",
             "--model",
@@ -62,7 +64,7 @@ pub fn chat(config: &Config, system_prompt: &str, user_content: &str) -> Result<
         ])
         .arg(&prompt)
         .output()
-        .map_err(|error| format!("Failed to run OpenCode CLI: {}", error))?;
+        .map_err(|error| tr_args("Failed to run OpenCode CLI: {}", &[error.to_string()]))?;
 
     let session_id = extract_session_id(&output.stdout);
     let result = parse_run_output(&output.stdout, output.status.success(), &output.stderr);
@@ -78,11 +80,14 @@ fn list_models() -> Result<Vec<ModelInfo>, String> {
     let output = Command::new("opencode")
         .arg("models")
         .output()
-        .map_err(|error| format!("Failed to run OpenCode CLI: {}", error))?;
+        .map_err(|error| tr_args("Failed to run OpenCode CLI: {}", &[error.to_string()]))?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("OpenCode CLI failed: {}", stderr.trim()));
+        return Err(tr_args(
+            "OpenCode CLI failed: {}",
+            &[stderr.trim().to_string()],
+        ));
     }
 
     Ok(parse_models_output(&output.stdout))
@@ -97,15 +102,20 @@ fn cleanup_session(session_id: &str) {
         Ok(output) => {
             let stderr = String::from_utf8_lossy(&output.stderr);
             eprintln!(
-                "[woman] warning: failed to delete temporary OpenCode session {}: {}",
-                session_id,
-                stderr.trim()
+                "{}",
+                tr_args(
+                    "[woman] warning: failed to delete temporary OpenCode session {}: {}",
+                    &[session_id.to_string(), stderr.trim().to_string()],
+                )
             );
         }
         Err(error) => {
             eprintln!(
-                "[woman] warning: failed to delete temporary OpenCode session {}: {}",
-                session_id, error
+                "{}",
+                tr_args(
+                    "[woman] warning: failed to delete temporary OpenCode session {}: {}",
+                    &[session_id.to_string(), error.to_string()],
+                )
             );
         }
     }
