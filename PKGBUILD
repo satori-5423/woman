@@ -19,8 +19,7 @@ optdepends=(
 )
 makedepends=('cargo' 'cmake')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/satori-5423/woman/archive/v$pkgver.tar.gz")
-# Update after pushing the v0.3.1 tag: updpkgsums
-sha256sums=('SKIP')
+sha256sums=('a5d04fb400a6f34624f8312aee7ade3d35dc41cac0eb15ffd3d4175b48ff0e27')
 
 build() {
     cd "$srcdir/$pkgname-$pkgver"
