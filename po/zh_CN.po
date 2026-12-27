@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: woman 0.3.0\n"
 "Report-Msgid-Bugs-To: develop@satori-5423.com\n"
-"POT-Creation-Date: 2026-12-27 09:55+0000\n"
+"POT-Creation-Date: 2026-12-27 10:18+0000\n"
 "PO-Revision-Date: 2026-12-27 09:50+0000\n"
 "Last-Translator: satori-5423 <develop@satori-5423.com>\n"
 "Language-Team: Simplified Chinese\n"
@@ -44,7 +44,9 @@ msgstr "错误：{}"
 msgid ""
 "Error: Active model is not configured.\n"
 "Please set it using: woman model set-model <model_name>"
-msgstr "错误：未配置当前模型。\n请使用以下命令设置：woman model set-model <model_name>"
+msgstr ""
+"错误：未配置当前模型。\n"
+"请使用以下命令设置：woman model set-model <model_name>"
 
 #: src/cli/mod.rs:114
 msgid "Error: provider configuration was not resolved"
@@ -70,31 +72,38 @@ msgstr "写入缓存译文时出错：{}"
 msgid "Error clearing API key: {}"
 msgstr "清除 API 密钥时出错：{}"
 
-#: src/cli/model/key.rs:14
+#: src/cli/model/key.rs:15 src/cli/model/key.rs:22 src/cli/model/mod.rs:97
+#, rust-format
+msgid "Error saving config: {}"
+msgstr "保存配置时出错：{}"
+
+#: src/cli/model/key.rs:16
 msgid "API key cleared."
 msgstr "API 密钥已清除。"
 
-#: src/cli/model/key.rs:18
+#: src/cli/model/key.rs:20
 #, rust-format
 msgid "Error storing API key: {}"
 msgstr "保存 API 密钥时出错：{}"
 
-#: src/cli/model/key.rs:19
+#: src/cli/model/key.rs:23
 msgid "API key stored in system keyring."
 msgstr "API 密钥已保存到系统密钥环。"
 
-#: src/cli/model/key.rs:29
+#: src/cli/model/key.rs:33
 msgid ""
 "[woman] warning: passing the API key as an argument exposes it in shell "
 "history; pipe it on stdin instead."
-msgstr "[woman] 警告：通过命令行参数传递 API 密钥会将其暴露在 shell 历史记录中；请改用标准输入管道传入。"
+msgstr ""
+"[woman] 警告：通过命令行参数传递 API 密钥会将其暴露在 shell 历史记录中；请改"
+"用标准输入管道传入。"
 
-#: src/cli/model/key.rs:39
+#: src/cli/model/key.rs:43
 #, rust-format
 msgid "Error reading API key from stdin: {}"
 msgstr "从标准输入读取 API 密钥时出错：{}"
 
-#: src/cli/model/key.rs:42
+#: src/cli/model/key.rs:46
 msgid "Error: no API key provided on stdin."
 msgstr "错误：标准输入未提供 API 密钥。"
 
@@ -141,12 +150,9 @@ msgstr "[woman] 警告：忽略多余参数：{}"
 msgid ""
 "Error: Please specify the {}.\n"
 "Usage: {}"
-msgstr "错误：请指定 {}。\n用法：{}"
-
-#: src/cli/model/mod.rs:97
-#, rust-format
-msgid "Error saving config: {}"
-msgstr "保存配置时出错：{}"
+msgstr ""
+"错误：请指定{}。\n"
+"用法：{}"
 
 #: src/cli/model/set.rs:8
 msgid "provider"
@@ -235,12 +241,12 @@ msgstr "错误：提供商 '{}' 不支持思考设置。"
 #: src/cli/model/show.rs:13
 #, rust-format
 msgid "Provider:     {}"
-msgstr "提供商：     {}"
+msgstr "提供商：      {}"
 
 #: src/cli/model/show.rs:18
 #, rust-format
 msgid "Active Model: {}"
-msgstr "当前模型：{}"
+msgstr "当前模型：    {}"
 
 #: src/cli/model/show.rs:20 src/cli/model/show.rs:70
 msgid "<not set>"
@@ -248,12 +254,12 @@ msgstr "<未设置>"
 
 #: src/cli/model/show.rs:27
 msgid "API URL:      <OpenCode CLI>"
-msgstr "API URL：      <OpenCode CLI>"
+msgstr "API URL：     <OpenCode CLI>"
 
 #: src/cli/model/show.rs:31
 #, rust-format
 msgid "API URL:      {}"
-msgstr "API URL：      {}"
+msgstr "API URL：     {}"
 
 #: src/cli/model/show.rs:34
 msgid "(custom override)"
@@ -267,22 +273,22 @@ msgstr "[woman] 警告：{}"
 #: src/cli/model/show.rs:44 src/cli/model/show.rs:47
 #, rust-format
 msgid "API Key:      {}"
-msgstr "API 密钥：      {}"
+msgstr "API 密钥：    {}"
 
 #: src/cli/model/show.rs:51
 #, rust-format
 msgid "Thinking:     {}"
-msgstr "思考模式：     {}"
+msgstr "思考模式：    {}"
 
 #: src/cli/model/show.rs:55
 #, rust-format
 msgid "Effort:       {}"
-msgstr "推理强度：       {}"
+msgstr "推理强度：    {}"
 
 #: src/cli/model/show.rs:62
 #, rust-format
 msgid "Ollama Context: {}"
-msgstr "Ollama 上下文：{}"
+msgstr "Ollama 上下文： {}"
 
 #: src/config/mod.rs:59
 #, rust-format
@@ -320,7 +326,9 @@ msgstr "[woman] 警告：API 密钥已保存到系统密钥环，但无法从 {}
 msgid ""
 "[woman] Warning: could not move the plaintext API key from {} to the system "
 "keyring: {}. Use `woman model set-key` to store it again."
-msgstr "[woman] 警告：无法将明文 API 密钥从 {} 移至系统密钥环：{}。请再次运行 `woman model set-key` 保存。"
+msgstr ""
+"[woman] 警告：无法将明文 API 密钥从 {} 移至系统密钥环：{}。请再次运行 `woman "
+"model set-key` 保存。"
 
 #: src/config/mod.rs:158
 #, rust-format
@@ -370,7 +378,7 @@ msgstr "读取手册页 {} 失败：{}"
 msgid "invalid gzip data: {}"
 msgstr "gzip 数据无效：{}"
 
-#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:71
+#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:72
 #, rust-format
 msgid "Failed to create HTTP client: {}"
 msgstr "创建 HTTP 客户端失败：{}"
@@ -380,7 +388,7 @@ msgstr "创建 HTTP 客户端失败：{}"
 msgid "HTTP request to {} failed: {}"
 msgstr "向 {} 发送 HTTP 请求失败：{}"
 
-#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:103
+#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:104
 #, rust-format
 msgid "API returned error status ({}): {}"
 msgstr "API 返回错误状态（{}）：{}"
@@ -404,9 +412,11 @@ msgstr "错误：未知提供商 '{}'。可用提供商：{}"
 msgid ""
 "Error: API key is not configured.\n"
 "Please set one with: woman model set-key <api_key>"
-msgstr "错误：未配置 API 密钥。\n请使用以下命令设置：woman model set-key <api_key>"
+msgstr ""
+"错误：未配置 API 密钥。\n"
+"请使用以下命令设置：woman model set-key <api_key>"
 
-#: src/models/ollama.rs:106 src/translation/mod.rs:88
+#: src/models/ollama.rs:106 src/translation/mod.rs:89
 #, rust-format
 msgid "HTTP request failed: {}"
 msgstr "HTTP 请求失败：{}"
@@ -461,7 +471,9 @@ msgid ""
 "Error: API key is not configured for OpenCode Go, and no active OpenCode CLI "
 "credential was found.\n"
 "Sign in with OpenCode or set a key with: woman model set-key <api_key>"
-msgstr "错误：未配置 OpenCode Go 的 API 密钥，也未找到有效的 OpenCode CLI 凭据。\n请登录 OpenCode，或使用以下命令设置密钥：woman model set-key <api_key>"
+msgstr ""
+"错误：未配置 OpenCode Go 的 API 密钥，也未找到有效的 OpenCode CLI 凭据。\n"
+"请登录 OpenCode，或使用以下命令设置密钥：woman model set-key <api_key>"
 
 #: src/system/files.rs:14
 #, rust-format
@@ -595,17 +607,17 @@ msgstr "翻译片段 {} 中存在格式错误的占位符"
 msgid "missing placeholder in translation segment {}"
 msgstr "翻译片段 {} 缺少占位符"
 
-#: src/translation/mod.rs:93
+#: src/translation/mod.rs:94
 #, rust-format
 msgid "[woman][timing] request sent: {}s"
 msgstr "[woman][timing] 请求已发送：{}s"
 
-#: src/translation/mod.rs:114
+#: src/translation/mod.rs:115
 #, rust-format
 msgid "[woman][timing] response body received: {}s ({} bytes)"
 msgstr "[woman][timing] 已接收响应正文：{}s（{} 字节）"
 
-#: src/translation/mod.rs:128
+#: src/translation/mod.rs:129
 #, rust-format
 msgid "[woman][timing] response parsed: {}s"
 msgstr "[woman][timing] 响应已解析：{}s"
@@ -640,4 +652,7 @@ msgid ""
 "model appears to be generating an abnormally large amount of output. Try a "
 "different model with `woman model set-model <name>`, or inspect the raw "
 "response with WOMAN_DEBUG=1."
-msgstr "API 响应超过 {} 字节安全上限（源文件为 {} 字节）；模型似乎生成了异常大量的输出。请使用 `woman model set-model <name>` 尝试其他模型，或设置 WOMAN_DEBUG=1 查看原始响应。"
+msgstr ""
+"API 响应超过 {} 字节安全上限（源文件为 {} 字节）；模型似乎生成了异常大量的输"
+"出。请使用 `woman model set-model <name>` 尝试其他模型，或设置 WOMAN_DEBUG=1 "
+"查看原始响应。"

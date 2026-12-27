@@ -42,6 +42,7 @@ pub fn translate_man_page(
             api_key,
             &system_prompt,
             &user_content,
+            content.len(),
         )?,
         Transport::Ollama => {
             models::ollama::chat(config, &system_prompt, &user_content, api_url, api_key)?
@@ -60,6 +61,7 @@ fn http_chat(
     api_key: &str,
     system_prompt: &str,
     user_content: &str,
+    source_len: usize,
 ) -> Result<String, String> {
     let client = Client::builder()
         .user_agent(models::USER_AGENT)
@@ -105,7 +107,7 @@ fn http_chat(
         ));
     }
 
-    let body_bytes = read_response_body(response, user_content.len(), debug)?;
+    let body_bytes = read_response_body(response, source_len, debug)?;
     if debug {
         dump_response_body(&body_bytes, "last_response.txt");
         eprintln!(

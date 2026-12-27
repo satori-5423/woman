@@ -110,10 +110,13 @@ fn prints_localized_chinese_cli_messages() {
     let show = run_with_locale(&root, &["model", "show"], "zh_CN.UTF-8");
     assert!(show.status.success());
     let stdout = String::from_utf8_lossy(&show.stdout);
-    assert!(stdout.contains("提供商：     openai"), "stdout: {stdout}");
-    assert!(stdout.contains("当前模型：测试模型"), "stdout: {stdout}");
+    assert!(stdout.contains("提供商：      openai"), "stdout: {stdout}");
     assert!(
-        stdout.contains("API 密钥：      <未设置>"),
+        stdout.contains("当前模型：    测试模型"),
+        "stdout: {stdout}"
+    );
+    assert!(
+        stdout.contains("API 密钥：    <未设置>"),
         "stdout: {stdout}"
     );
 
@@ -126,7 +129,7 @@ fn prints_localized_chinese_cli_messages() {
     let output = run_with_locale(&root, &["model", "set-model"], "zh_CN.UTF-8");
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("请指定 模型名称"), "stderr: {stderr}");
+    assert!(stderr.contains("请指定模型名称"), "stderr: {stderr}");
     assert!(
         stderr.contains("用法：woman model set-model"),
         "stderr: {stderr}"

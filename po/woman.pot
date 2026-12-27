@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: woman 0.3.0\n"
 "Report-Msgid-Bugs-To: develop@satori-5423.com\n"
-"POT-Creation-Date: 2026-12-27 09:55+0000\n"
+"POT-Creation-Date: 2026-12-27 10:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -69,31 +69,36 @@ msgstr ""
 msgid "Error clearing API key: {}"
 msgstr ""
 
-#: src/cli/model/key.rs:14
+#: src/cli/model/key.rs:15 src/cli/model/key.rs:22 src/cli/model/mod.rs:97
+#, rust-format
+msgid "Error saving config: {}"
+msgstr ""
+
+#: src/cli/model/key.rs:16
 msgid "API key cleared."
 msgstr ""
 
-#: src/cli/model/key.rs:18
+#: src/cli/model/key.rs:20
 #, rust-format
 msgid "Error storing API key: {}"
 msgstr ""
 
-#: src/cli/model/key.rs:19
+#: src/cli/model/key.rs:23
 msgid "API key stored in system keyring."
 msgstr ""
 
-#: src/cli/model/key.rs:29
+#: src/cli/model/key.rs:33
 msgid ""
 "[woman] warning: passing the API key as an argument exposes it in shell "
 "history; pipe it on stdin instead."
 msgstr ""
 
-#: src/cli/model/key.rs:39
+#: src/cli/model/key.rs:43
 #, rust-format
 msgid "Error reading API key from stdin: {}"
 msgstr ""
 
-#: src/cli/model/key.rs:42
+#: src/cli/model/key.rs:46
 msgid "Error: no API key provided on stdin."
 msgstr ""
 
@@ -140,11 +145,6 @@ msgstr ""
 msgid ""
 "Error: Please specify the {}.\n"
 "Usage: {}"
-msgstr ""
-
-#: src/cli/model/mod.rs:97
-#, rust-format
-msgid "Error saving config: {}"
 msgstr ""
 
 #: src/cli/model/set.rs:8
@@ -369,7 +369,7 @@ msgstr ""
 msgid "invalid gzip data: {}"
 msgstr ""
 
-#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:71
+#: src/models/api.rs:32 src/models/ollama.rs:76 src/translation/mod.rs:72
 #, rust-format
 msgid "Failed to create HTTP client: {}"
 msgstr ""
@@ -379,7 +379,7 @@ msgstr ""
 msgid "HTTP request to {} failed: {}"
 msgstr ""
 
-#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:103
+#: src/models/api.rs:51 src/models/ollama.rs:114 src/translation/mod.rs:104
 #, rust-format
 msgid "API returned error status ({}): {}"
 msgstr ""
@@ -405,7 +405,7 @@ msgid ""
 "Please set one with: woman model set-key <api_key>"
 msgstr ""
 
-#: src/models/ollama.rs:106 src/translation/mod.rs:88
+#: src/models/ollama.rs:106 src/translation/mod.rs:89
 #, rust-format
 msgid "HTTP request failed: {}"
 msgstr ""
@@ -594,17 +594,17 @@ msgstr ""
 msgid "missing placeholder in translation segment {}"
 msgstr ""
 
-#: src/translation/mod.rs:93
+#: src/translation/mod.rs:94
 #, rust-format
 msgid "[woman][timing] request sent: {}s"
 msgstr ""
 
-#: src/translation/mod.rs:114
+#: src/translation/mod.rs:115
 #, rust-format
 msgid "[woman][timing] response body received: {}s ({} bytes)"
 msgstr ""
 
-#: src/translation/mod.rs:128
+#: src/translation/mod.rs:129
 #, rust-format
 msgid "[woman][timing] response parsed: {}s"
 msgstr ""

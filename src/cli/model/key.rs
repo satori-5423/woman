@@ -11,11 +11,15 @@ pub(super) fn set_key(args: &[String]) -> Result<(), String> {
     let Some(value) = read_api_key(args)? else {
         secrets::clear_api_key(provider.id())
             .map_err(|error| tr_args("Error clearing API key: {}", &[error]))?;
+        cfg.save()
+            .map_err(|error| tr_args("Error saving config: {}", &[error]))?;
         println!("{}", tr("API key cleared."));
         return Ok(());
     };
     secrets::set_api_key(provider.id(), &value)
         .map_err(|error| tr_args("Error storing API key: {}", &[error]))?;
+    cfg.save()
+        .map_err(|error| tr_args("Error saving config: {}", &[error]))?;
     println!("{}", tr("API key stored in system keyring."));
     Ok(())
 }
