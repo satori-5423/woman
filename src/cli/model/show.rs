@@ -53,7 +53,7 @@ fn mask_api_key(key: &str) -> String {
         return "<not set>".to_string();
     }
     let chars: Vec<char> = key.chars().collect();
-    if chars.len() > 8 {
+    if chars.len() >= 20 {
         let head: String = chars[..4].iter().collect();
         let tail: String = chars[chars.len() - 4..].iter().collect();
         format!("{}••••••••{}", head, tail)

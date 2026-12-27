@@ -121,7 +121,7 @@ fn model_commands_persist_settings() {
     assert!(stdout.contains("Thinking:     enabled"));
     assert!(stdout.contains("Effort:       high"));
 
-    assert!(stdout.contains("API Key:      secr"));
+    assert!(stdout.contains("API Key:      ••••••••"));
     assert_eq!(
         fs::read_to_string(root.join("secrets/deepseek")).unwrap(),
         "secret-key"
@@ -186,6 +186,39 @@ fn changing_provider_clears_connection_settings() {
     assert!(stdout.contains("API Key:      <not set>"));
     assert!(stdout.contains("API URL:      http://127.0.0.1:11434/v1"));
     assert!(!stdout.contains("(custom override)"));
+
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn masks_short_and_long_api_keys() {
+    let root = temp_dir("mask-keys");
+    let _ = fs::remove_dir_all(&root);
+
+    assert!(
+        run(&root, &["model", "set-key", "123456789"])
+            .status
+            .success()
+    );
+    let show = run(&root, &["model", "show"]);
+    let stdout = String::from_utf8_lossy(&show.stdout);
+    assert!(
+        stdout.contains("API Key:      ••••••••"),
+        "stdout: {stdout}"
+    );
+    assert!(!stdout.contains("1234"), "stdout: {stdout}");
+
+    assert!(
+        run(&root, &["model", "set-key", "12345678901234567890"])
+            .status
+            .success()
+    );
+    let show = run(&root, &["model", "show"]);
+    let stdout = String::from_utf8_lossy(&show.stdout);
+    assert!(
+        stdout.contains("API Key:      1234••••••••7890"),
+        "stdout: {stdout}"
+    );
 
     fs::remove_dir_all(&root).unwrap();
 }
@@ -359,7 +392,7 @@ fn migrates_plaintext_api_key_to_keyring() {
     let show = run(&root, &["model", "show"]);
     assert!(show.status.success());
     let stdout = String::from_utf8_lossy(&show.stdout);
-    assert!(stdout.contains("API Key:      lega••••••••cret"));
+    assert!(stdout.contains("API Key:      ••••••••"));
     assert_eq!(
         fs::read_to_string(root.join("secrets/deepseek")).unwrap(),
         "legacy-secret"
