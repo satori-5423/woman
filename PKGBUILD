@@ -17,15 +17,14 @@ depends=(
 optdepends=(
     'opencode: OpenCode CLI provider and OpenCode Go CLI credential fallback'
 )
-makedepends=('cargo')
+makedepends=('cargo' 'cmake')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/satori-5423/woman/archive/v$pkgver.tar.gz")
 sha256sums=('cc9e8a5cb7f65b7ead377061700cc1a4055e89ee980d4807ce78e54dd134b4b6')
 
 build() {
     cd "$srcdir/$pkgname-$pkgver"
-    # Strip -flto=auto from CFLAGS to avoid GCC LTO ↔ LLD linker incompatibility.
-    # ring's C/assembly code compiled with GCC LTO produces objects that lld
-    # (LLVM linker) cannot read, causing undefined reference errors.
+    # Strip -flto=auto from CFLAGS to avoid GCC LTO ↔ LLD linker incompatibility
+    # with native C/assembly crypto objects.
     export CFLAGS="${CFLAGS/-flto=auto/}"
     cargo build --release --locked
 }
