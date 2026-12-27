@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::translation::formatting::{
-    self, is_control_line, is_macro_with_boundary, protected_lines, trim_end_roff_whitespace,
+    self, is_control_line, is_macro_with_boundary, protected_lines, split_roff_lines,
+    trim_end_roff_whitespace,
 };
 
 #[derive(Serialize)]
@@ -60,6 +61,7 @@ struct PreparedSegment {
     original: String,
     prefix: String,
     suffix: String,
+    eol: &'static str,
     model_text: String,
     placeholders: Vec<String>,
     is_heading: bool,
@@ -73,7 +75,9 @@ pub struct PreparedDocument {
 
 impl PreparedDocument {
     pub fn prepare(roff: &str) -> Result<Self, String> {
-        let original_lines: Vec<&str> = roff.lines().collect();
+        let source_lines = split_roff_lines(roff);
+        let original_lines: Vec<&str> = source_lines.iter().map(|(text, _)| *text).collect();
+        let eols: Vec<&'static str> = source_lines.iter().map(|(_, eol)| *eol).collect();
         let protected = protected_lines(&original_lines);
         let working_lines: Vec<String> = original_lines
             .iter()
@@ -98,6 +102,7 @@ impl PreparedDocument {
         while index < lines.len() {
             let line = lines[index];
             let original_line = original_lines[index];
+            let eol = eols[index];
 
             if next_line_is_tag {
                 next_line_is_tag = false;
@@ -105,31 +110,31 @@ impl PreparedDocument {
                     && !is_control_line(line)
                     && !protected[index]
                     && let Some(segment) =
-                        parse_single_line(line, original_line, document.segments.len(), false)
+                        parse_single_line(line, original_line, eol, document.segments.len(), false)
                 {
                     document.push_segment(segment);
                 } else {
-                    document.push_raw(original_line);
+                    document.push_raw(original_line, eol);
                 }
                 index += 1;
                 continue;
             }
 
             if line.trim().is_empty() {
-                document.push_raw(original_line);
+                document.push_raw(original_line, eol);
                 index += 1;
                 continue;
             }
 
             if protected[index] {
                 if is_control_line(line) {
-                    document.push_raw(original_line);
+                    document.push_raw(original_line, eol);
                 } else if let Some(segment) =
-                    parse_single_line(line, original_line, document.segments.len(), true)
+                    parse_single_line(line, original_line, eol, document.segments.len(), true)
                 {
                     document.push_segment(segment);
                 } else {
-                    document.push_raw(original_line);
+                    document.push_raw(original_line, eol);
                 }
                 index += 1;
                 continue;
@@ -139,10 +144,12 @@ impl PreparedDocument {
                 if is_next_line_tag_macro(line) {
                     next_line_is_tag = true;
                 }
-                if let Some(segment) = parse_heading(line, original_line, document.segments.len()) {
+                if let Some(segment) =
+                    parse_heading(line, original_line, eol, document.segments.len())
+                {
                     document.push_segment(segment);
                 } else {
-                    document.push_raw(original_line);
+                    document.push_raw(original_line, eol);
                 }
                 index += 1;
                 continue;
@@ -160,12 +167,13 @@ impl PreparedDocument {
             if let Some(segment) = parse_paragraph(
                 &lines[start..index],
                 &original_lines[start..index],
+                &eols[start..index],
                 document.segments.len(),
             ) {
                 document.push_segment(segment);
             } else {
-                for original in &original_lines[start..index] {
-                    document.push_raw(original);
+                for line_index in start..index {
+                    document.push_raw(original_lines[line_index], eols[line_index]);
                 }
             }
         }
@@ -270,9 +278,26 @@ impl PreparedDocument {
                     line.push_str(&segment.suffix);
                     if segment.is_protected {
                         output.push_str(&line);
+                        output.push_str(segment.eol);
                     } else {
+                        line.push('\n');
                         let normalized = formatting::normalize_text_spaces(&line);
-                        output.push_str(&formatting::break_long_cjk_lines(&normalized));
+                        let wrapped = formatting::break_long_cjk_lines(&normalized);
+                        let body = wrapped.strip_suffix('\n').unwrap_or(&wrapped);
+                        let separator = if segment.eol.is_empty() {
+                            "\n"
+                        } else {
+                            segment.eol
+                        };
+                        let mut first = true;
+                        for part in body.split('\n') {
+                            if !first {
+                                output.push_str(separator);
+                            }
+                            output.push_str(part);
+                            first = false;
+                        }
+                        output.push_str(segment.eol);
                     }
                 }
             }
@@ -280,12 +305,12 @@ impl PreparedDocument {
         Ok(output)
     }
 
-    fn push_raw(&mut self, line: &str) {
+    fn push_raw(&mut self, line: &str, eol: &str) {
         if let Some(Part::Raw(raw)) = self.parts.last_mut() {
             raw.push_str(line);
-            raw.push('\n');
+            raw.push_str(eol);
         } else {
-            self.parts.push(Part::Raw(format!("{}\n", line)));
+            self.parts.push(Part::Raw(format!("{}{}", line, eol)));
         }
     }
 
@@ -298,12 +323,14 @@ impl PreparedDocument {
 
 fn is_next_line_tag_macro(line: &str) -> bool {
     let trimmed = line.trim();
-    is_macro_with_boundary(trimmed, ".TP")
-        || is_macro_with_boundary(trimmed, ".HP")
-        || trimmed == ".IP"
+    is_macro_with_boundary(trimmed, ".TP") || is_macro_with_boundary(trimmed, ".TQ")
 }
 
 fn convert_font_macro_line(line: &str) -> Option<String> {
+    let trailing_backslashes = line.chars().rev().take_while(|&ch| ch == '\\').count();
+    if trailing_backslashes % 2 == 1 {
+        return None;
+    }
     let leading_len = line.len() - line.trim_start().len();
     let leading = &line[..leading_len];
     let rest = &line[leading_len..];
@@ -473,7 +500,12 @@ fn parse_macro_args(input: &str) -> Option<Vec<String>> {
     Some(args)
 }
 
-fn parse_heading(line: &str, original_line: &str, id: usize) -> Option<PreparedSegment> {
+fn parse_heading(
+    line: &str,
+    original_line: &str,
+    eol: &'static str,
+    id: usize,
+) -> Option<PreparedSegment> {
     let leading_len = line.len() - line.trim_start().len();
     let leading = &line[..leading_len];
     let rest = &line[leading_len..];
@@ -516,9 +548,10 @@ fn parse_heading(line: &str, original_line: &str, id: usize) -> Option<PreparedS
 
     Some(PreparedSegment {
         id,
-        original: format!("{}\n", original_line),
+        original: format!("{}{}", original_line, eol),
         prefix: format!("{}{}{}{}", leading, macro_name, whitespace, open_quote),
-        suffix: format!("{}\n", close_quote),
+        suffix: close_quote.to_string(),
+        eol,
         model_text: text,
         placeholders,
         is_heading: true,
@@ -529,6 +562,7 @@ fn parse_heading(line: &str, original_line: &str, id: usize) -> Option<PreparedS
 fn parse_single_line(
     line: &str,
     original_line: &str,
+    eol: &'static str,
     id: usize,
     is_protected: bool,
 ) -> Option<PreparedSegment> {
@@ -549,9 +583,10 @@ fn parse_single_line(
 
     Some(PreparedSegment {
         id,
-        original: format!("{}\n", original_line),
+        original: format!("{}{}", original_line, eol),
         prefix: leading.to_string(),
-        suffix: format!("{}\n", trailing),
+        suffix: trailing.to_string(),
+        eol,
         model_text: text,
         placeholders,
         is_heading: false,
@@ -569,7 +604,12 @@ fn strip_trailing_line_continuation(text: &str) -> Option<&str> {
     }
 }
 
-fn parse_paragraph(lines: &[&str], original_lines: &[&str], id: usize) -> Option<PreparedSegment> {
+fn parse_paragraph(
+    lines: &[&str],
+    original_lines: &[&str],
+    original_eols: &[&'static str],
+    id: usize,
+) -> Option<PreparedSegment> {
     let first = *lines.first()?;
     let leading_len = first.len() - first.trim_start().len();
     let prefix = &first[..leading_len];
@@ -601,11 +641,18 @@ fn parse_paragraph(lines: &[&str], original_lines: &[&str], id: usize) -> Option
         return None;
     }
 
+    let mut original = String::new();
+    for (line, eol) in original_lines.iter().zip(original_eols) {
+        original.push_str(line);
+        original.push_str(eol);
+    }
+    let eol = original_eols.last().copied().unwrap_or("");
     Some(PreparedSegment {
         id,
-        original: format!("{}\n", original_lines.join("\n")),
+        original,
         prefix: prefix.to_string(),
-        suffix: "\n".to_string(),
+        suffix: String::new(),
+        eol,
         model_text,
         placeholders,
         is_heading: false,

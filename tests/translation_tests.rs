@@ -207,6 +207,101 @@ fn joins_line_continuations_and_inline_font_macros() {
 }
 
 #[test]
+fn groups_body_after_untagged_ip_and_hp() {
+    for macro_name in [".IP", ".HP"] {
+        let source = format!(
+            ".SH TEST\n{macro_name}\nThis is the first part,\nand this is the second part.\n"
+        );
+        let document = PreparedDocument::prepare(&source).unwrap();
+        let request: Value =
+            serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+        let segments = request["segments"].as_array().unwrap();
+        let texts: Vec<_> = segments
+            .iter()
+            .map(|segment| segment["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "TEST",
+                "This is the first part, and this is the second part."
+            ],
+            "macro: {macro_name}"
+        );
+
+        let restored = document
+            .apply_response(
+                r#"{"translations":[{"id":0,"text":"测试"},{"id":1,"text":"这是第一部分，这是第二部分。"}]}"#,
+            )
+            .unwrap();
+        assert!(
+            restored.contains(&format!(
+                ".SH 测试\n{macro_name}\n这是第一部分，这是第二部分。\n"
+            )),
+            "macro: {macro_name}, restored:\n{restored}"
+        );
+    }
+}
+
+#[test]
+fn treats_tq_as_a_next_line_tag() {
+    let source = ".SH TEST\n.TQ\nsupplementary tag\nbody text.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let texts: Vec<_> = request["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|segment| segment["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(texts, ["TEST", "supplementary tag", "body text."]);
+}
+
+#[test]
+fn leaves_font_macro_with_trailing_backslash_unconverted() {
+    let source = ".SH DESCRIPTION\n.B foo\\\nbar next line.\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let texts: Vec<_> = request["segments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|segment| segment["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(texts, ["DESCRIPTION", "bar next line."]);
+
+    let kept = document.apply_response(r#"{"translations":[]}"#).unwrap();
+    assert_eq!(kept, source);
+
+    let restored = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"描述"},{"id":1,"text":"下一行。"}]}"#)
+        .unwrap();
+    assert!(
+        restored.contains(".B foo\\\n下一行。\n"),
+        "restored:\n{restored}"
+    );
+    assert!(!restored.contains("\\fP"), "restored:\n{restored}");
+}
+
+#[test]
+fn preserves_crlf_and_missing_final_newline() {
+    let source = ".TH CR 1\r\n.SH NAME\r\ncrlf line";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let kept = document.apply_response(r#"{"translations":[]}"#).unwrap();
+    assert_eq!(kept, source);
+
+    let restored = document
+        .apply_response(r#"{"translations":[{"id":0,"text":"名称"},{"id":1,"text":"CRLF 行"}]}"#)
+        .unwrap();
+    assert_eq!(restored, ".TH CR 1\r\n.SH 名称\r\nCRLF 行");
+
+    let with_na = woman::translation::formatting::insert_no_adjust(&restored);
+    assert_eq!(with_na, ".TH CR 1\r\n.na\r\n.SH 名称\r\n.na\r\nCRLF 行");
+}
+
+#[test]
 fn translates_prose_in_font_macros_and_keeps_syntax_verbatim() {
     let source = ".SH NAME\n.TP\n.B Example Get current allowed UUIDs list\n.IR \"The following sections are informative.\"\n.TP\n.BR \"unsigned long long\" .\n.nf\n  code   block\n.fi\n";
     let document = PreparedDocument::prepare(source).unwrap();

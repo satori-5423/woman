@@ -4,7 +4,8 @@ use super::roff::{
     is_cjk_break_char, is_cjk_char, is_control_line, protected_lines, trim_end_roff_whitespace,
 };
 
-const MAX_LINE_WIDTH: usize = 76;
+// Leave room for man(7) default paragraph indentation at 80 columns.
+const MAX_LINE_WIDTH: usize = 60;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum UnitKind {
@@ -27,6 +28,16 @@ fn cjk_continuation(text: &str, next: &str) -> bool {
         return false;
     };
     is_cjk_break_char(last) || (is_cjk_char(last) && is_cjk_char(first))
+}
+
+fn protect_control_prefix(text: &str) -> String {
+    let leading_len = text.len() - text.trim_start().len();
+    let rest = &text[leading_len..];
+    if rest.starts_with(['.', '\'']) {
+        format!("{}\\&{}", &text[..leading_len], rest)
+    } else {
+        text.to_string()
+    }
 }
 
 fn push_line(result: &mut String, text: &str, no_space_after: bool) {
@@ -194,67 +205,78 @@ fn join_units(units: &[Unit<'_>]) -> String {
     output
 }
 
-fn last_break(units: &[Unit<'_>], start: usize, end: usize) -> Option<(usize, bool)> {
-    let mut result = None;
-    for (index, unit) in units.iter().enumerate().take(end + 1).skip(start) {
-        if unit.kind != UnitKind::Text {
-            result = Some((index + 1, unit.kind == UnitKind::CjkBreak));
-        }
-    }
-    result
-}
-
 fn split_long_line(line: &str) -> Vec<(String, bool)> {
     let units = tokenize_line(line);
     let mut segments = Vec::new();
     let mut start = 0usize;
-    let mut width = 0usize;
-    let mut break_point = None;
 
-    for (index, unit) in units.iter().enumerate() {
-        width += unit.width;
-        if unit.kind != UnitKind::Text {
-            break_point = Some((index + 1, unit.kind == UnitKind::CjkBreak));
+    while start < units.len() {
+        let mut width = 0usize;
+        let mut last_break = None;
+        let mut overflow = None;
+
+        for (index, unit) in units.iter().enumerate().skip(start) {
+            let next_width = width + unit.width;
+            if next_width > MAX_LINE_WIDTH {
+                overflow = Some(index);
+                break;
+            }
+            width = next_width;
+            if unit.kind != UnitKind::Text {
+                last_break = Some((index + 1, unit.kind == UnitKind::CjkBreak));
+            }
         }
 
-        if width <= MAX_LINE_WIDTH {
-            continue;
-        }
+        let Some(overflow) = overflow else {
+            let joined = join_units(&units[start..]);
+            let tail = trim_end_roff_whitespace(&joined).to_string();
+            if !tail.is_empty() {
+                segments.push((tail, false));
+            }
+            break;
+        };
 
-        if let Some((break_at, is_cjk)) = break_point.take() {
+        if let Some((break_at, is_cjk)) = last_break {
             let joined = join_units(&units[start..break_at]);
             let kept = trim_end_roff_whitespace(&joined).to_string();
             if !kept.is_empty() {
                 segments.push((kept, is_cjk));
             }
             start = break_at;
-            if start <= index {
-                width = units[start..=index].iter().map(|unit| unit.width).sum();
-                break_point = last_break(&units, start, index);
-            } else {
-                width = 0;
-            }
-        } else if index > start {
-            let joined = join_units(&units[start..index]);
+            continue;
+        }
+
+        if units[overflow].kind == UnitKind::Space {
+            let joined = join_units(&units[start..overflow]);
             let kept = trim_end_roff_whitespace(&joined).to_string();
             if !kept.is_empty() {
-                let no_space = kept.chars().next_back().is_some_and(is_cjk_char)
-                    && unit.text.chars().next().is_some_and(is_cjk_char);
-                segments.push((kept, no_space));
+                segments.push((kept, false));
             }
-            start = index;
-            width = unit.width;
-            break_point = (unit.kind != UnitKind::Text)
-                .then_some((index + 1, unit.kind == UnitKind::CjkBreak));
+            start = overflow + 1;
+            if start >= units.len() {
+                break;
+            }
+            continue;
         }
-    }
 
-    if start < units.len() {
-        let joined = join_units(&units[start..]);
-        let tail = trim_end_roff_whitespace(&joined).to_string();
-        if !tail.is_empty() {
-            segments.push((tail, false));
+        let mut break_at = overflow;
+        if units[overflow].kind == UnitKind::CjkBreak && break_at > start + 1 {
+            // Keep closing CJK punctuation with at least one preceding character.
+            break_at -= 1;
         }
+        if break_at == start {
+            break_at += 1;
+        }
+
+        let joined = join_units(&units[start..break_at]);
+        let kept = trim_end_roff_whitespace(&joined).to_string();
+        if !kept.is_empty() {
+            let next = &units[break_at];
+            let no_space = kept.chars().next_back().is_some_and(is_cjk_char)
+                && next.text.chars().next().is_some_and(is_cjk_char);
+            segments.push((kept, no_space));
+        }
+        start = break_at;
     }
 
     segments
@@ -290,6 +312,7 @@ pub fn break_long_cjk_lines(roff: &str) -> String {
             *no_space = next_plain && cjk_continuation(last, lines[index + 1]);
         }
         for (segment, no_space) in segments {
+            let segment = protect_control_prefix(&segment);
             push_line(&mut result, &segment, no_space);
         }
     }

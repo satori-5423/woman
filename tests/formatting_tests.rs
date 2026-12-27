@@ -75,8 +75,7 @@ mod insert_no_adjust {
             (".TP", ".B -H, --hidden"),
             (".TP", ".B\t-H, --hidden"),
             (".TP", "\\fB--format\\f1=格式"),
-            (".IP", "\\fBfoo\\f1"),
-            (".HP", "HPtag line"),
+            (".TQ", "supplementary tag"),
         ];
 
         for (macro_name, tag) in cases {
@@ -87,6 +86,22 @@ mod insert_no_adjust {
                 "missing directive after {tag:?} in:\n{result}"
             );
             assert!(!result.contains(&format!("{macro_name}\n.na\n")));
+        }
+    }
+
+    #[test]
+    fn inserts_after_untagged_ip_and_hp_paragraphs() {
+        for macro_name in [".IP", ".HP"] {
+            let input =
+                format!(".TH FD 1\n.SH OPTIONS\n{macro_name}\nfirst body line\nsecond body line\n");
+            let result = insert_no_adjust(&input);
+            assert!(
+                result.contains(&format!(
+                    "{macro_name}\n.na\nfirst body line\nsecond body line\n"
+                )),
+                "macro: {macro_name}, result:\n{result}"
+            );
+            assert!(!result.contains("first body line\n.na\n"));
         }
     }
 
@@ -125,6 +140,55 @@ mod insert_no_adjust {
                 assert_eq!(result, format!("{tag_macro}\n.na\n{block}\n"));
             }
         }
+    }
+
+    #[test]
+    fn preserves_crlf_and_missing_final_newline() {
+        let input = ".TH CR 1\r\n.SH NAME\r\ncrlf line";
+        let expected = ".TH CR 1\r\n.na\r\n.SH NAME\r\n.na\r\ncrlf line";
+        assert_eq!(insert_no_adjust(input), expected);
+    }
+
+    #[test]
+    fn inserts_after_custom_paragraph_macros_without_editing_definitions() {
+        let input = concat!(
+            ".TH CUSTOM 1\n",
+            ".SH DESCRIPTION\n",
+            ".de bP\n",
+            ".ie n  .IP \\(bu 4\n",
+            ".el    .IP \\(bu 2\n",
+            "..\n",
+            ".de outer\n",
+            ".bP\n",
+            "..\n",
+            ".PP\n",
+            "first\n",
+            ".bP\n",
+            "second\n",
+            ".outer\n",
+            "third\n"
+        );
+        let result = insert_no_adjust(input);
+        assert!(
+            result.contains(".PP\n.na\nfirst\n.bP\n.na\nsecond\n.outer\n.na\nthird\n"),
+            "result:\n{result}"
+        );
+        assert!(
+            result.contains(".de bP\n.ie n  .IP \\(bu 4\n.el    .IP \\(bu 2\n..\n"),
+            "definition changed:\n{result}"
+        );
+        assert!(
+            result.contains(".de outer\n.bP\n..\n"),
+            "definition changed:\n{result}"
+        );
+
+        let explicit_end = ".TH CUSTOM 1\n.SH TEST\n.de custom end_marker\n.IP \\(bu 2\n.end_marker\n.custom\nbody\n";
+        let result = insert_no_adjust(explicit_end);
+        assert!(result.contains(".custom\n.na\nbody\n"), "result:\n{result}");
+        assert!(
+            result.contains(".de custom end_marker\n.IP \\(bu 2\n.end_marker\n"),
+            "definition changed:\n{result}"
+        );
     }
 
     #[test]
@@ -219,8 +283,43 @@ mod break_long_cjk_lines {
                 .chars()
                 .map(|ch| unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1))
                 .sum();
-            assert!(width <= 76, "width {width}: {line:?}");
+            assert!(width <= 60, "width {width}: {line:?}");
         }
+    }
+
+    #[test]
+    fn wraps_before_overflowing_cjk_punctuation() {
+        let line = format!("{}。", "中".repeat(33));
+        let input = format!(".TH TEST 1\n.na\n.SH TEST\n{line}\n");
+        let result = break_long_cjk_lines(&input);
+        let body_lines: Vec<_> = result
+            .lines()
+            .filter(|line| !line.starts_with('.') && !line.is_empty())
+            .collect();
+        assert!(body_lines.len() >= 2, "result:\n{result}");
+        let mut combined = String::new();
+        for line in &body_lines {
+            let visible = line.strip_suffix("\\:\\c").unwrap_or(line);
+            let width: usize = visible
+                .chars()
+                .map(|ch| unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1))
+                .sum();
+            assert!(width <= 60, "width {width}: {line:?}");
+            combined.push_str(visible);
+        }
+        assert_eq!(combined, line);
+        let second = body_lines[1]
+            .strip_suffix("\\:\\c")
+            .unwrap_or(body_lines[1]);
+        assert!(!second.starts_with('。'), "punctuation alone: {result}");
+    }
+
+    #[test]
+    fn escapes_control_characters_at_wrapped_line_start() {
+        let line = format!("{} '[ugoa]*", "中".repeat(30));
+        let input = format!(".TH TEST 1\n.na\n.SH TEST\n{line}\n");
+        let result = break_long_cjk_lines(&input);
+        assert!(result.contains("\n\\&'[ugoa]*\n"), "result:\n{result}");
     }
 
     #[test]

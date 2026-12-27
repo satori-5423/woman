@@ -1,7 +1,24 @@
-const PARAGRAPH_MACROS: &[&str] = &[".P", ".PP", ".LP", ".TP", ".IP", ".HP", ".RS", ".SH", ".SS"];
+const PARAGRAPH_MACROS: &[&str] = &[
+    ".P", ".PP", ".LP", ".TP", ".TQ", ".IP", ".HP", ".RS", ".SH", ".SS",
+];
 
 pub(super) fn is_control_line(line: &str) -> bool {
     line.trim_start().starts_with(['.', '\''])
+}
+
+// Split source lines while retaining their original line endings.
+pub(crate) fn split_roff_lines(roff: &str) -> Vec<(&str, &'static str)> {
+    let mut lines = Vec::new();
+    for part in roff.split_inclusive('\n') {
+        if let Some(text) = part.strip_suffix("\r\n") {
+            lines.push((text, "\r\n"));
+        } else if let Some(text) = part.strip_suffix('\n') {
+            lines.push((text, "\n"));
+        } else {
+            lines.push((part, ""));
+        }
+    }
+    lines
 }
 
 // Trim trailing whitespace without trimming whitespace that is part of a roff
@@ -44,9 +61,7 @@ pub(super) fn is_paragraph_macro(line: &str) -> bool {
 
 pub(super) fn is_tag_next_line_macro(line: &str) -> bool {
     let trimmed = line.trim();
-    is_macro_with_boundary(trimmed, ".TP")
-        || is_macro_with_boundary(trimmed, ".HP")
-        || trimmed == ".IP"
+    is_macro_with_boundary(trimmed, ".TP") || is_macro_with_boundary(trimmed, ".TQ")
 }
 
 pub(super) fn is_na_line(line: &str) -> bool {
