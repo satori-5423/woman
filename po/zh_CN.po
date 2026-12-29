@@ -4,10 +4,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: woman 0.3.1\n"
+"Project-Id-Version: woman 0.3.2\n"
 "Report-Msgid-Bugs-To: develop@satori-5423.com\n"
-"POT-Creation-Date: 2026-12-27 10:19+0000\n"
-"PO-Revision-Date: 2026-12-27 10:19+0000\n"
+"POT-Creation-Date: 2026-12-29 03:05+0000\n"
+"PO-Revision-Date: 2026-12-29 03:05+0000\n"
 "Last-Translator: satori-5423 <develop@satori-5423.com>\n"
 "Language-Team: Simplified Chinese\n"
 "Language: zh_CN\n"
@@ -25,22 +25,22 @@ msgstr "翻译缓存路径的 locale 无效。"
 msgid "Failed to read cached translation {}: {}"
 msgstr "读取缓存译文 {} 失败：{}"
 
-#: src/cli/mod.rs:43 src/cli/mod.rs:48 src/cli/mod.rs:161 src/docs.rs:31
+#: src/cli/mod.rs:94 src/cli/mod.rs:99 src/cli/mod.rs:191 src/docs.rs:31
 #, rust-format
 msgid "Failed to execute man: {}"
 msgstr "执行 man 失败：{}"
 
-#: src/cli/mod.rs:73
+#: src/cli/mod.rs:103
 #, rust-format
 msgid "Error executing man -w: {}"
 msgstr "执行 man -w 时出错：{}"
 
-#: src/cli/mod.rs:98 src/cli/mod.rs:138
+#: src/cli/mod.rs:128 src/cli/mod.rs:168
 #, rust-format
 msgid "Error: {}"
 msgstr "错误：{}"
 
-#: src/cli/mod.rs:103
+#: src/cli/mod.rs:133
 msgid ""
 "Error: Active model is not configured.\n"
 "Please set it using: woman model set-model <model_name>"
@@ -48,21 +48,21 @@ msgstr ""
 "错误：未配置当前模型。\n"
 "请使用以下命令设置：woman model set-model <model_name>"
 
-#: src/cli/mod.rs:114
+#: src/cli/mod.rs:144
 msgid "Error: provider configuration was not resolved"
 msgstr "错误：无法解析提供商配置"
 
-#: src/cli/mod.rs:119
+#: src/cli/mod.rs:149
 #, rust-format
 msgid "[woman] Translating {} to {} using model {}..."
 msgstr "[woman] 正在翻译 {}（目标语言 {}，模型 {}）..."
 
-#: src/cli/mod.rs:129
+#: src/cli/mod.rs:159
 #, rust-format
 msgid "Error reading source file: {}"
 msgstr "读取源文件时出错：{}"
 
-#: src/cli/mod.rs:140
+#: src/cli/mod.rs:170
 #, rust-format
 msgid "Error writing cached translation: {}"
 msgstr "写入缓存译文时出错：{}"

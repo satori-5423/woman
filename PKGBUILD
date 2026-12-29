@@ -2,7 +2,7 @@
 # Contributor: satori-5423 <develop@satori-5423.com>
 
 pkgname=woman
-pkgver=0.3.1
+pkgver=0.3.2
 pkgrel=1
 pkgdesc='AI-Powered Man Page Translation Tool'
 arch=('x86_64')
@@ -19,7 +19,8 @@ optdepends=(
 )
 makedepends=('cargo' 'cmake')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/satori-5423/woman/archive/v$pkgver.tar.gz")
-sha256sums=('a5d04fb400a6f34624f8312aee7ade3d35dc41cac0eb15ffd3d4175b48ff0e27')
+# Update after pushing the v0.3.2 tag: updpkgsums
+sha256sums=('SKIP')
 
 build() {
     cd "$srcdir/$pkgname-$pkgver"

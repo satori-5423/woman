@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: woman 0.3.1\n"
+"Project-Id-Version: woman 0.3.2\n"
 "Report-Msgid-Bugs-To: develop@satori-5423.com\n"
-"POT-Creation-Date: 2026-12-27 10:19+0000\n"
+"POT-Creation-Date: 2026-12-29 03:05+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -24,42 +24,42 @@ msgstr ""
 msgid "Failed to read cached translation {}: {}"
 msgstr ""
 
-#: src/cli/mod.rs:43 src/cli/mod.rs:48 src/cli/mod.rs:161 src/docs.rs:31
+#: src/cli/mod.rs:94 src/cli/mod.rs:99 src/cli/mod.rs:191 src/docs.rs:31
 #, rust-format
 msgid "Failed to execute man: {}"
 msgstr ""
 
-#: src/cli/mod.rs:73
+#: src/cli/mod.rs:103
 #, rust-format
 msgid "Error executing man -w: {}"
 msgstr ""
 
-#: src/cli/mod.rs:98 src/cli/mod.rs:138
+#: src/cli/mod.rs:128 src/cli/mod.rs:168
 #, rust-format
 msgid "Error: {}"
 msgstr ""
 
-#: src/cli/mod.rs:103
+#: src/cli/mod.rs:133
 msgid ""
 "Error: Active model is not configured.\n"
 "Please set it using: woman model set-model <model_name>"
 msgstr ""
 
-#: src/cli/mod.rs:114
+#: src/cli/mod.rs:144
 msgid "Error: provider configuration was not resolved"
 msgstr ""
 
-#: src/cli/mod.rs:119
+#: src/cli/mod.rs:149
 #, rust-format
 msgid "[woman] Translating {} to {} using model {}..."
 msgstr ""
 
-#: src/cli/mod.rs:129
+#: src/cli/mod.rs:159
 #, rust-format
 msgid "Error reading source file: {}"
 msgstr ""
 
-#: src/cli/mod.rs:140
+#: src/cli/mod.rs:170
 #, rust-format
 msgid "Error writing cached translation: {}"
 msgstr ""
