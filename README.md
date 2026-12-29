@@ -2,13 +2,13 @@
 
 <p align="center"><strong>English</strong> | <a href="README.zh-CN.md">中文</a></p>
 
-**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, extracts text segments from headings, prose, macro arguments, tags, and preformatted lines, sends them with the full roff source to the configured provider, reassembles the roff structure in code, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
+**woman** is a drop-in replacement for `man` that translates English man pages into your language with a large language model (LLM). In a non-English locale, it locates the original page, extracts text segments from headings, prose, macro arguments, tags, and preformatted lines, sends them with the relevant roff source (the full page for small pages, or bounded chunks with matching excerpts for large pages) to the configured provider, reassembles the roff structure in code, caches the translated page, and displays it through `man`. The translated source preserves the original section structure and groff macros.
 
 ## Features
 
 - **Locale-aware**: Detects the system locale and only translates in non-English environments.
 - **Automatic translation**: The model decides for each segment whether to translate it or keep commands, flags, syntax, examples, and layout unchanged.
-- **Format-preserving translation**: Sends text segments together with the full original roff as read-only context. Segments the model omits are kept byte-for-byte, and code reassembles roff macros, escapes, tables, code blocks, and layout.
+- **Format-preserving translation**: Sends text segments together with the original roff as read-only context, splitting large pages into bounded chunks with matching source excerpts and a shared terminology glossary. Segments the model omits are kept byte-for-byte, and code reassembles roff macros, escapes, tables, code blocks, and layout.
 - **Provider presets**: Includes OpenAI-compatible, DeepSeek, Ollama, OpenCode Go, and OpenCode configurations with sensible defaults.
 - **Plain-text cache**: Stores translated pages as uncompressed files for fast repeated access.
 - **CJK formatting**: Avoids excessive spacing in justified CJK text and wraps long lines at CJK punctuation.
@@ -93,7 +93,7 @@ woman model set-url https://your-api.example/v1
 
 `woman model list` caches the fetched model IDs for Fish completion of `woman model set-model`.
 
-Changing providers resets the active model, API URL, DeepSeek options, and Ollama context to defaults. Keyring entries are kept per provider.
+Changing providers resets the active model, API URL, thinking options, and Ollama context to defaults. Keyring entries are kept per provider.
 
 ### Providers
 
@@ -107,9 +107,9 @@ Changing providers resets the active model, API URL, DeepSeek options, and Ollam
 
 The `opencode` provider calls `opencode run` and deletes the temporary OpenCode session after each translation.
 
-### DeepSeek Options
+### Thinking Options
 
-These settings only apply when the provider is `deepseek`:
+These settings apply when the provider is `deepseek` or `opencode-go`:
 
 ```bash
 woman model set-thinking enabled        # or: disabled

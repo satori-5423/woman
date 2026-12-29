@@ -605,3 +605,55 @@ fn extracts_translation_from_json_response() {
     let body = r#"{"choices":[{"message":{"role":"assistant","content":"译文"}}]}"#;
     assert_eq!(extract_translation(body.as_bytes()).unwrap(), "译文");
 }
+
+#[test]
+fn chunks_large_documents_with_matching_source_context() {
+    let mut source = String::from(".TH BIG 1\n.SH NAME\nbig\n.SH DESCRIPTION\n");
+    for index in 0..80 {
+        source.push_str(&format!(
+            ".PP\nParagraph {index} has enough words to make source lines meaningful.\n"
+        ));
+    }
+    let document = PreparedDocument::prepare(&source).unwrap();
+    let all_request: Value =
+        serde_json::from_str(&document.request_json("zh_CN.UTF-8").unwrap()).unwrap();
+    let total = all_request["segments"].as_array().unwrap().len();
+
+    let chunks = document.chunks(800);
+    assert!(chunks.len() > 1);
+    assert_eq!(chunks.first().unwrap().start, 0);
+    assert_eq!(chunks.last().unwrap().end, total);
+    for pair in chunks.windows(2) {
+        assert_eq!(pair[0].end, pair[1].start);
+    }
+
+    let mut ids = Vec::new();
+    for chunk in &chunks {
+        assert!(!chunk.source.is_empty());
+        assert!(chunk.source.len() < source.len());
+        let request: Value = serde_json::from_str(
+            &document
+                .request_json_range("zh_CN.UTF-8", chunk.start, chunk.end)
+                .unwrap(),
+        )
+        .unwrap();
+        let segments = request["segments"].as_array().unwrap();
+        assert_eq!(segments.len(), chunk.end - chunk.start);
+        ids.extend(
+            segments
+                .iter()
+                .map(|segment| segment["id"].as_u64().unwrap() as usize),
+        );
+    }
+    assert_eq!(ids, (0..total).collect::<Vec<_>>());
+}
+
+#[test]
+fn keeps_full_source_context_for_small_documents() {
+    let source = ".TH SMALL 1\n.SH NAME\nsmall\n";
+    let document = PreparedDocument::prepare(source).unwrap();
+    let chunks = document.chunks(1000);
+    assert_eq!(chunks.len(), 1);
+    assert_eq!(chunks[0].start, 0);
+    assert_eq!(chunks[0].source, source);
+}

@@ -1,9 +1,12 @@
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde_json::{Map, Value, json};
+
 use super::ModelProvider;
 use super::opencode_cli::access_token;
 
+use crate::config::{Config, ThinkingMode};
 use crate::i18n::tr;
 pub struct OpenCodeGo;
 
@@ -40,6 +43,25 @@ impl ModelProvider for OpenCodeGo {
             return None;
         }
         access_token().is_some().then(|| tr("<OpenCode CLI>"))
+    }
+
+    fn supports_thinking(&self) -> bool {
+        true
+    }
+
+    fn extra_body(&self, config: &Config) -> Map<String, Value> {
+        let mut body = Map::new();
+        body.insert(
+            "thinking".to_string(),
+            json!({"type": config.thinking.as_str()}),
+        );
+        if config.thinking == ThinkingMode::Enabled {
+            body.insert(
+                "reasoning_effort".to_string(),
+                json!(config.reasoning_effort.as_str()),
+            );
+        }
+        body
     }
 
     fn extra_headers(&self) -> Vec<(&'static str, String)> {

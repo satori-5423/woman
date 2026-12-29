@@ -32,7 +32,9 @@ In a non-English locale,
 .B woman
 locates the original English page, extracts text segments from headings,
 prose, macro arguments, tags, and preformatted lines, and sends them to the
-selected provider together with the full roff source as read-only context.
+selected provider together with the related roff source as read-only context;
+large pages are split into bounded chunks with matching source excerpts,
+and terminology decisions are carried across chunks as a shared glossary.
 The model decides for each segment whether to translate it or keep it
 unchanged. Segments the model omits are reused byte-for-byte. The result is
 stored in a cache and displayed with
@@ -107,15 +109,19 @@ An empty value restores the provider default.
 .TP
 .BI "model set-thinking " "enabled|disabled"
 Enable or disable thinking mode.
-This setting is available only for the
+This setting is available for the
 .B deepseek
-provider.
+and
+.B opencode-go
+providers.
 .TP
 .BI "model set-effort " "low|high|max"
-Set the DeepSeek reasoning effort.
-This setting is available only for the
+Set the reasoning effort.
+This setting is available for the
 .B deepseek
-provider.
+and
+.B opencode-go
+providers.
 .TP
 .BI "model set-context " tokens
 Set the Ollama context window size.
@@ -158,6 +164,10 @@ The default base URL is
 If no API key is stored,
 .B woman
 uses the active OpenCode CLI credential.
+This provider also supports
+.B model set-thinking
+and
+.BR "model set-effort" .
 .TP
 .B opencode
 Run models through the local OpenCode CLI.

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -23,7 +23,11 @@ struct RequestSegment<'a> {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum TranslationResponse {
-    Wrapped { translations: Vec<ResponseSegment> },
+    Wrapped {
+        translations: Vec<ResponseSegment>,
+        #[serde(default)]
+        glossary: Option<serde_json::Value>,
+    },
     Bare(Vec<ResponseSegment>),
 }
 
@@ -68,13 +72,35 @@ struct PreparedSegment {
     eol: &'static str,
     model_text: String,
     placeholders: Vec<String>,
+    source_start: usize,
+    source_end: usize,
     is_heading: bool,
     is_protected: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct DocumentChunk {
+    pub start: usize,
+    pub end: usize,
+    pub source: String,
+}
+
 pub struct PreparedDocument {
+    source: String,
     parts: Vec<Part>,
     segments: Vec<PreparedSegment>,
+}
+
+pub(crate) struct ChunkTranslations {
+    pub translations: HashMap<usize, Option<String>>,
+    pub errors: Vec<ChunkSegmentError>,
+    pub glossary: BTreeMap<String, String>,
+}
+
+pub(crate) struct ChunkSegmentError {
+    pub id: usize,
+    pub message: String,
+    pub feedback: String,
 }
 
 impl PreparedDocument {
@@ -82,6 +108,13 @@ impl PreparedDocument {
         let source_lines = split_roff_lines(roff);
         let original_lines: Vec<&str> = source_lines.iter().map(|(text, _)| *text).collect();
         let eols: Vec<&'static str> = source_lines.iter().map(|(_, eol)| *eol).collect();
+        let mut line_offsets = Vec::with_capacity(source_lines.len() + 1);
+        let mut offset = 0;
+        for (line, eol) in &source_lines {
+            line_offsets.push(offset);
+            offset += line.len() + eol.len();
+        }
+        line_offsets.push(offset);
         let protected = protected_lines(&original_lines);
         let working_lines: Vec<String> = original_lines
             .iter()
@@ -97,6 +130,7 @@ impl PreparedDocument {
         let lines: Vec<&str> = working_lines.iter().map(String::as_str).collect();
 
         let mut document = Self {
+            source: roff.to_string(),
             parts: Vec::new(),
             segments: Vec::new(),
         };
@@ -113,8 +147,15 @@ impl PreparedDocument {
                 if !line.trim().is_empty()
                     && !is_control_line(line)
                     && !protected[index]
-                    && let Some(segment) =
-                        parse_single_line(line, original_line, eol, document.segments.len(), false)
+                    && let Some(segment) = parse_single_line(
+                        line,
+                        original_line,
+                        eol,
+                        document.segments.len(),
+                        line_offsets[index],
+                        line_offsets[index + 1],
+                        false,
+                    )
                 {
                     document.push_segment(segment);
                 } else {
@@ -133,9 +174,15 @@ impl PreparedDocument {
             if protected[index] {
                 if is_control_line(line) {
                     document.push_raw(original_line, eol);
-                } else if let Some(segment) =
-                    parse_single_line(line, original_line, eol, document.segments.len(), true)
-                {
+                } else if let Some(segment) = parse_single_line(
+                    line,
+                    original_line,
+                    eol,
+                    document.segments.len(),
+                    line_offsets[index],
+                    line_offsets[index + 1],
+                    true,
+                ) {
                     document.push_segment(segment);
                 } else {
                     document.push_raw(original_line, eol);
@@ -148,9 +195,14 @@ impl PreparedDocument {
                 if is_next_line_tag_macro(line) {
                     next_line_is_tag = true;
                 }
-                if let Some(segment) =
-                    parse_heading(line, original_line, eol, document.segments.len())
-                {
+                if let Some(segment) = parse_heading(
+                    line,
+                    original_line,
+                    eol,
+                    document.segments.len(),
+                    line_offsets[index],
+                    line_offsets[index + 1],
+                ) {
                     document.push_segment(segment);
                 } else {
                     document.push_raw(original_line, eol);
@@ -173,6 +225,8 @@ impl PreparedDocument {
                 &original_lines[start..index],
                 &eols[start..index],
                 document.segments.len(),
+                line_offsets[start],
+                line_offsets[index],
             ) {
                 document.push_segment(segment);
             } else {
@@ -190,10 +244,19 @@ impl PreparedDocument {
     }
 
     pub fn request_json(&self, locale: &str) -> Result<String, String> {
+        self.request_json_range(locale, 0, self.segments.len())
+    }
+
+    pub fn request_json_range(
+        &self,
+        locale: &str,
+        start: usize,
+        end: usize,
+    ) -> Result<String, String> {
+        debug_assert!(start <= end && end <= self.segments.len());
         let request = TranslationRequest {
             locale,
-            segments: self
-                .segments
+            segments: self.segments[start..end]
                 .iter()
                 .map(|segment| RequestSegment {
                     id: segment.id,
@@ -209,7 +272,130 @@ impl PreparedDocument {
         })
     }
 
+    pub fn request_json_ids(&self, locale: &str, ids: &[usize]) -> Result<String, String> {
+        debug_assert!(ids.iter().all(|id| *id < self.segments.len()));
+        let request = TranslationRequest {
+            locale,
+            segments: ids
+                .iter()
+                .map(|id| {
+                    let segment = &self.segments[*id];
+                    RequestSegment {
+                        id: segment.id,
+                        text: &segment.model_text,
+                    }
+                })
+                .collect(),
+        };
+        serde_json::to_string(&request).map_err(|error| {
+            tr_args(
+                "Failed to serialize translation request: {}",
+                &[error.to_string()],
+            )
+        })
+    }
+
+    pub fn source_for_ids(&self, ids: &[usize], max_bytes: usize) -> String {
+        debug_assert!(!ids.is_empty() && ids.iter().all(|id| *id < self.segments.len()));
+        let segments_len: usize = ids.iter().map(|id| self.segment_json_len(*id)).sum();
+        let source_start = self.segments[ids[0]].source_start;
+        let source_end = self.segments[*ids.last().unwrap()].source_end;
+        if self.source.len() + segments_len + 256 <= max_bytes {
+            self.source.clone()
+        } else {
+            self.source[source_start..source_end].to_string()
+        }
+    }
+
+    pub fn chunks(&self, max_bytes: usize) -> Vec<DocumentChunk> {
+        if self.segments.is_empty() {
+            return Vec::new();
+        }
+
+        let mut chunks = Vec::new();
+        let mut start = 0;
+        while start < self.segments.len() {
+            let mut end = start;
+            let mut segments_len = 0usize;
+            let first_source_start = self.segments[start].source_start;
+
+            while end < self.segments.len() {
+                let segment = &self.segments[end];
+                let segment_len = self.segment_json_len(end);
+                let next_segments_len = segments_len + segment_len;
+                let source_len = segment.source_end.saturating_sub(first_source_start);
+                let total_len = next_segments_len + source_len + 256;
+                if end > start && total_len > max_bytes {
+                    break;
+                }
+                segments_len = next_segments_len;
+                end += 1;
+                if total_len > max_bytes {
+                    break;
+                }
+            }
+
+            chunks.push(self.chunk_for(start, end, max_bytes));
+            start = end;
+        }
+        chunks
+    }
+
+    pub fn chunk_for(&self, start: usize, end: usize, max_bytes: usize) -> DocumentChunk {
+        debug_assert!(start < end && end <= self.segments.len());
+        let segments_len: usize = (start..end).map(|index| self.segment_json_len(index)).sum();
+        let source_start = self.segments[start].source_start;
+        let source_end = self.segments[end - 1].source_end;
+        let excerpt = &self.source[source_start..source_end];
+        let source = if self.source.len() + segments_len + 256 <= max_bytes {
+            self.source.clone()
+        } else {
+            excerpt.to_string()
+        };
+        DocumentChunk { start, end, source }
+    }
+
+    fn segment_json_len(&self, index: usize) -> usize {
+        let segment = &self.segments[index];
+        let text_len = serde_json::to_string(&segment.model_text)
+            .map(|text| text.len())
+            .unwrap_or(segment.model_text.len());
+        // `{"id":<digits>,"text":<text>},`
+        16 + segment.id.to_string().len() + text_len
+    }
+
     pub fn apply_response(&self, response: &str) -> Result<String, String> {
+        let parsed = self.parse_response_chunk(response, 0, self.segments.len())?;
+        if let Some(error) = parsed.errors.into_iter().next() {
+            return Err(error.message);
+        }
+        Ok(self.render(parsed.translations))
+    }
+
+    pub(crate) fn parse_response_chunk(
+        &self,
+        response: &str,
+        start: usize,
+        end: usize,
+    ) -> Result<ChunkTranslations, String> {
+        let allowed = |id: usize| id >= start && id < end;
+        self.parse_response_with(response, &allowed)
+    }
+
+    pub(crate) fn parse_response_ids(
+        &self,
+        response: &str,
+        ids: &[usize],
+    ) -> Result<ChunkTranslations, String> {
+        let allowed = |id: usize| ids.binary_search(&id).is_ok();
+        self.parse_response_with(response, &allowed)
+    }
+
+    fn parse_response_with(
+        &self,
+        response: &str,
+        allowed: &dyn Fn(usize) -> bool,
+    ) -> Result<ChunkTranslations, String> {
         let trimmed = response.trim();
         let mut candidates = vec![trimmed.to_string()];
 
@@ -228,11 +414,14 @@ impl PreparedDocument {
         for candidate in candidates {
             match serde_json::from_str::<TranslationResponse>(&candidate) {
                 Ok(response) => {
-                    let translations = match response {
-                        TranslationResponse::Wrapped { translations } => translations,
-                        TranslationResponse::Bare(translations) => translations,
+                    let (translations, glossary) = match response {
+                        TranslationResponse::Wrapped {
+                            translations,
+                            glossary,
+                        } => (translations, parse_glossary(glossary)),
+                        TranslationResponse::Bare(translations) => (translations, BTreeMap::new()),
                     };
-                    return self.apply_translations(translations);
+                    return self.validate_translations(translations, allowed, glossary);
                 }
                 Err(error) => last_error = Some(error),
             }
@@ -246,11 +435,16 @@ impl PreparedDocument {
         ))
     }
 
-    fn apply_translations(&self, translations: Vec<ResponseSegment>) -> Result<String, String> {
+    fn validate_translations(
+        &self,
+        translations: Vec<ResponseSegment>,
+        allowed: &dyn Fn(usize) -> bool,
+        glossary: BTreeMap<String, String>,
+    ) -> Result<ChunkTranslations, String> {
         let mut by_id = HashMap::with_capacity(translations.len());
         for segment in translations {
             let id = segment.id.as_usize()?;
-            if id >= self.segments.len() {
+            if !allowed(id) {
                 return Err(tr_args(
                     "unexpected translation segment id: {}",
                     &[id.to_string()],
@@ -264,25 +458,75 @@ impl PreparedDocument {
             }
         }
 
+        let mut ids: Vec<usize> = by_id.keys().copied().collect();
+        ids.sort_unstable();
+        let mut restored = HashMap::with_capacity(by_id.len());
+        let mut errors = Vec::new();
+        for id in ids {
+            let raw = by_id.remove(&id).unwrap();
+            let text = match raw {
+                Some(translated) => {
+                    let segment = &self.segments[id];
+                    if translated.contains('\\') {
+                        errors.push(ChunkSegmentError {
+                            id,
+                            message: tr_args(
+                                "translation segment {} contains an unexpected roff escape",
+                                &[segment.id.to_string()],
+                            ),
+                            feedback: "the translation contained an unexpected roff escape; do not add roff markup".to_string(),
+                        });
+                        continue;
+                    }
+                    let normalized = translated.replace(['\r', '\n'], " ");
+                    match restore_placeholders(&normalized, &segment.placeholders, segment.id) {
+                        Ok(text) => Some(text),
+                        Err(error) => {
+                            let missing =
+                                missing_placeholder_ids(&normalized, segment.placeholders.len());
+                            let feedback = if missing.is_empty() {
+                                "placeholders were used incorrectly; preserve every original placeholder exactly once without adding or changing placeholders".to_string()
+                            } else {
+                                format!(
+                                    "missing placeholders {}",
+                                    missing
+                                        .iter()
+                                        .map(|id| format!("[[{}]]", id))
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                )
+                            };
+                            errors.push(ChunkSegmentError {
+                                id,
+                                message: error,
+                                feedback,
+                            });
+                            continue;
+                        }
+                    }
+                }
+                None => None,
+            };
+            restored.insert(id, text);
+        }
+        Ok(ChunkTranslations {
+            translations: restored,
+            errors,
+            glossary,
+        })
+    }
+
+    pub(crate) fn render(&self, mut translations: HashMap<usize, Option<String>>) -> String {
         let mut output = String::new();
         for part in &self.parts {
             match part {
                 Part::Raw(raw) => output.push_str(raw),
                 Part::Segment(id) => {
                     let segment = &self.segments[*id];
-                    let Some(Some(translated)) = by_id.remove(&segment.id) else {
+                    let Some(Some(restored)) = translations.remove(&segment.id) else {
                         output.push_str(&segment.original);
                         continue;
                     };
-                    if translated.contains('\\') {
-                        return Err(tr_args(
-                            "translation segment {} contains an unexpected roff escape",
-                            &[segment.id.to_string()],
-                        ));
-                    }
-                    let translated = translated.replace(['\r', '\n'], " ");
-                    let restored =
-                        restore_placeholders(&translated, &segment.placeholders, segment.id)?;
                     let mut line = String::new();
                     line.push_str(&segment.prefix);
                     if !segment.is_heading && restored.trim_start().starts_with(['.', '\'']) {
@@ -316,7 +560,7 @@ impl PreparedDocument {
                 }
             }
         }
-        Ok(output)
+        output
     }
 
     fn push_raw(&mut self, line: &str, eol: &str) {
@@ -519,6 +763,8 @@ fn parse_heading(
     original_line: &str,
     eol: &'static str,
     id: usize,
+    source_start: usize,
+    source_end: usize,
 ) -> Option<PreparedSegment> {
     let leading_len = line.len() - line.trim_start().len();
     let leading = &line[..leading_len];
@@ -568,6 +814,8 @@ fn parse_heading(
         eol,
         model_text: text,
         placeholders,
+        source_start,
+        source_end,
         is_heading: true,
         is_protected: false,
     })
@@ -578,6 +826,8 @@ fn parse_single_line(
     original_line: &str,
     eol: &'static str,
     id: usize,
+    source_start: usize,
+    source_end: usize,
     is_protected: bool,
 ) -> Option<PreparedSegment> {
     if line.trim().is_empty() {
@@ -603,6 +853,8 @@ fn parse_single_line(
         eol,
         model_text: text,
         placeholders,
+        source_start,
+        source_end,
         is_heading: false,
         is_protected,
     })
@@ -623,6 +875,8 @@ fn parse_paragraph(
     original_lines: &[&str],
     original_eols: &[&'static str],
     id: usize,
+    source_start: usize,
+    source_end: usize,
 ) -> Option<PreparedSegment> {
     let first = *lines.first()?;
     let leading_len = first.len() - first.trim_start().len();
@@ -669,6 +923,8 @@ fn parse_paragraph(
         eol,
         model_text,
         placeholders,
+        source_start,
+        source_end,
         is_heading: false,
         is_protected: false,
     })
@@ -788,6 +1044,50 @@ fn parse_placeholder(rest: &str) -> Option<(usize, usize)> {
     }
     let placeholder = token.parse::<usize>().ok()?;
     Some((placeholder, 2 + relative_end + 2))
+}
+
+fn parse_glossary(value: Option<serde_json::Value>) -> BTreeMap<String, String> {
+    let Some(serde_json::Value::Object(entries)) = value else {
+        return BTreeMap::new();
+    };
+    entries
+        .into_iter()
+        .filter_map(|(source, target)| {
+            let target = target.as_str()?;
+            if source.trim().is_empty() || target.trim().is_empty() {
+                None
+            } else {
+                Some((source.trim().to_string(), target.trim().to_string()))
+            }
+        })
+        .collect()
+}
+
+fn missing_placeholder_ids(text: &str, count: usize) -> Vec<usize> {
+    let mut used = vec![false; count];
+    let mut index = 0;
+    while index < text.len() {
+        let rest = &text[index..];
+        if rest.starts_with("[[") {
+            if let Some((placeholder, consumed)) = parse_placeholder(rest) {
+                if placeholder < count {
+                    used[placeholder] = true;
+                }
+                index += consumed;
+                continue;
+            }
+            if rest[1..].starts_with("[[") {
+                index += 1;
+                continue;
+            }
+        }
+        let ch = rest.chars().next().unwrap();
+        index += ch.len_utf8();
+    }
+    used.iter()
+        .enumerate()
+        .filter_map(|(id, used)| (!*used).then_some(id))
+        .collect()
 }
 
 fn restore_placeholders(

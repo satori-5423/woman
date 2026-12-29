@@ -30,7 +30,9 @@ woman \- 翻译并显示手册页
 在非英语语言环境下，
 .B woman
 会定位原始英文手册页，提取标题、正文、宏参数、标签和原样输出行中的
-文本片段，连同完整 roff 源码作为只读上下文发送给所选提供商。
+文本片段，连同相关 roff 源码作为只读上下文发送给所选提供商；
+大页面会拆分为带对应源码摘录的有限分块，
+并通过共享术语表在各分块之间传递术语选择。
 模型逐片段决定翻译还是保留原文；模型省略的片段按原字节复用。
 结果写入缓存，再交给
 .BR man (1)
@@ -93,13 +95,17 @@ roff 宏、行内转义、表格、原样输出块和页面布局由
 为当前提供商设置自定义 API 基础 URL。传入空字符串可恢复提供商默认地址。
 .TP
 .BI "model set-thinking " "enabled|disabled"
-启用或关闭思考模式。仅适用于
+启用或关闭思考模式。适用于
 .B deepseek
+和
+.B opencode-go
 提供商。
 .TP
 .BI "model set-effort " "low|high|max"
-设置 DeepSeek 推理强度。仅适用于
+设置推理强度。适用于
 .B deepseek
+和
+.B opencode-go
 提供商。
 .TP
 .BI "model set-context " tokens
@@ -133,6 +139,10 @@ API 密钥可选。翻译使用 Ollama 原生对话接口，并关闭思考输�
 OpenCode Go 接口，默认基础 URL 为
 .IR https://opencode.ai/inference/go/openai/v1 。
 如果没有保存 API 密钥，则使用当前 OpenCode CLI 凭据。
+同时支持
+.B model set-thinking
+和
+.BR "model set-effort" 。
 .TP
 .B opencode
 通过本机 OpenCode CLI 调用模型。为翻译创建的临时 OpenCode 会话会在使用后删除。
