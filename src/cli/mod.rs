@@ -33,6 +33,43 @@ pub fn run(args: &[String]) -> Result<i32, String> {
     run_man(args)
 }
 
+fn lookup_original_page(lookup_args: &[String]) -> std::io::Result<std::process::Output> {
+    let run = |fish_man_dir: Option<&Path>| {
+        let mut cmd = std::process::Command::new("man");
+        cmd.arg("-w").args(lookup_args);
+        if let Some(fish_man_dir) = fish_man_dir {
+            // A trailing colon in MANPATH appends the default search path.
+            let existing = std::env::var("MANPATH").unwrap_or_default();
+            let new_manpath = if existing.is_empty() {
+                format!("{}:", fish_man_dir.display())
+            } else {
+                format!("{}:{}", fish_man_dir.display(), existing)
+            };
+            cmd.env("MANPATH", new_manpath);
+        }
+        // Locate the original English man page, not a localized one.
+        cmd.env("LC_ALL", "C");
+        cmd.output()
+    };
+
+    let output = run(None)?;
+    if output.status.success() {
+        return Ok(output);
+    }
+
+    // Only use fish's man directory as a fallback for pages that the regular
+    // man lookup cannot find. This preserves `command man` precedence for
+    // pages that exist in both locations (for example, `test`).
+    if let Some(fish_man_dir) = man_args::get_fish_man_dir() {
+        let retry = run(Some(&fish_man_dir))?;
+        if retry.status.success() {
+            return Ok(retry);
+        }
+    }
+
+    Ok(output)
+}
+
 fn run_man(args: &[String]) -> Result<i32, String> {
     let locale = locale::get_target_locale();
     let parsed_args = man_args::parse(&args[1..]);
@@ -48,29 +85,8 @@ fn run_man(args: &[String]) -> Result<i32, String> {
         return Err(tr_args("Failed to execute man: {}", &[err.to_string()]));
     }
 
-    let output = {
-        let mut cmd = std::process::Command::new("man");
-        cmd.arg("-w").args(&lookup_args);
-
-        // Prepend fish's man directory when present. A trailing colon in
-        // MANPATH appends the system default search path at that point.
-        if let Some(fish_man_dir) = man_args::get_fish_man_dir() {
-            let existing = std::env::var("MANPATH").unwrap_or_default();
-            let new_manpath = if existing.is_empty() {
-                format!("{}:", fish_man_dir.display())
-            } else {
-                format!("{}:{}", fish_man_dir.display(), existing)
-            };
-            cmd.env("MANPATH", new_manpath);
-        }
-
-        // Use LC_ALL=C to always locate the original English man page for translation.
-        cmd.env("LC_ALL", "C");
-
-        cmd.output()
-    };
-
-    let output = output.map_err(|e| tr_args("Error executing man -w: {}", &[e.to_string()]))?;
+    let output = lookup_original_page(&lookup_args)
+        .map_err(|e| tr_args("Error executing man -w: {}", &[e.to_string()]))?;
 
     if !output.status.success() {
         let _ = std::io::stderr().write_all(&output.stderr);
