@@ -389,21 +389,33 @@ fn fish_falls_back_to_fish_manpath_only_when_man_cannot_find_page() {
     fs::create_dir_all(&cache_dir).unwrap();
     let system_cache = data_dir.join("woman/translations/zh_CN.UTF-8/usr/share/man/man1/test.1");
     let fish_cache = data_dir.join("woman/translations/zh_CN.UTF-8/usr/share/fish/man/man1/abbr.1");
+    let fish_test_cache =
+        data_dir.join("woman/translations/zh_CN.UTF-8/usr/share/fish/man/man1/test.1");
     fs::create_dir_all(system_cache.parent().unwrap()).unwrap();
     fs::create_dir_all(fish_cache.parent().unwrap()).unwrap();
     fs::write(&system_cache, ".TH TEST 1\n").unwrap();
     fs::write(&fish_cache, ".TH ABBR 1\n").unwrap();
+    fs::write(&fish_test_cache, ".TH TEST 1\n").unwrap();
 
     let fake_man = bin_dir.join("man");
     fs::write(
         &fake_man,
         r#"#!/bin/sh
+if [ "$1" != "-w" ]; then
+  echo "DISPLAY:$*"
+  exit 0
+fi
 page=
 for arg do
   case "$arg" in -w) ;; *) page="$arg" ;; esac
 done
 case "$page" in
-  test) echo /usr/share/man/man1/test.1 ;;
+  test)
+    case "$MANPATH" in
+      *"/usr/share/fish/man"*) echo /usr/share/fish/man/man1/test.1 ;;
+      *) echo /usr/share/man/man1/test.1 ;;
+    esac
+    ;;
   abbr)
     case "$MANPATH" in
       *"/usr/share/fish/man"*) echo /usr/share/fish/man/man1/abbr.1; exit 0 ;;
@@ -424,11 +436,11 @@ esac
         bin_dir.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let run_fish = |page: &str| {
+    let run_fish = |args: &str| {
         Command::new("fish")
             .args([
                 "-c",
-                &format!("command '{}' -w {page}", env!("CARGO_BIN_EXE_woman")),
+                &format!("command '{}' {args}", env!("CARGO_BIN_EXE_woman")),
             ])
             .env("PATH", &path)
             .env("XDG_CONFIG_HOME", &config_dir)
@@ -440,7 +452,7 @@ esac
             .unwrap()
     };
 
-    let output = run_fish("test");
+    let output = run_fish("-w test");
     assert!(
         output.status.success(),
         "status: {:?}, stdout: {:?}, stderr: {:?}",
@@ -455,7 +467,7 @@ esac
     );
     assert!(!stdout.contains("/usr/share/fish/man"), "stdout: {stdout}");
 
-    let output = run_fish("abbr");
+    let output = run_fish("-w abbr");
     assert!(
         output.status.success(),
         "stderr: {}",
@@ -466,6 +478,21 @@ esac
         stdout.trim_end().ends_with(fish_cache.to_str().unwrap()),
         "stdout: {stdout}"
     );
+
+    let output = run_fish("'['");
+    assert!(
+        output.status.success(),
+        "status: {:?}, stdout: {:?}, stderr: {:?}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(fish_test_cache.to_str().unwrap()),
+        "alias did not resolve to fish test manpage: {stdout}"
+    );
+    assert!(!stdout.contains(system_cache.to_str().unwrap()));
 
     fs::remove_dir_all(&root).unwrap();
 }

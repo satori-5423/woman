@@ -33,10 +33,13 @@ pub fn run(args: &[String]) -> Result<i32, String> {
     run_man(args)
 }
 
-fn lookup_original_page(lookup_args: &[String]) -> std::io::Result<std::process::Output> {
-    let run = |fish_man_dir: Option<&Path>| {
+fn lookup_original_page(
+    lookup_args: &[String],
+    alias_lookup_args: Option<&[String]>,
+) -> std::io::Result<std::process::Output> {
+    let run = |fish_man_dir: Option<&Path>, args: &[String]| {
         let mut cmd = std::process::Command::new("man");
-        cmd.arg("-w").args(lookup_args);
+        cmd.arg("-w").args(args);
         if let Some(fish_man_dir) = fish_man_dir {
             // A trailing colon in MANPATH appends the default search path.
             let existing = std::env::var("MANPATH").unwrap_or_default();
@@ -52,7 +55,7 @@ fn lookup_original_page(lookup_args: &[String]) -> std::io::Result<std::process:
         cmd.output()
     };
 
-    let output = run(None)?;
+    let output = run(None, lookup_args)?;
     if output.status.success() {
         return Ok(output);
     }
@@ -61,7 +64,13 @@ fn lookup_original_page(lookup_args: &[String]) -> std::io::Result<std::process:
     // man lookup cannot find. This preserves `command man` precedence for
     // pages that exist in both locations (for example, `test`).
     if let Some(fish_man_dir) = man_args::get_fish_man_dir() {
-        let retry = run(Some(&fish_man_dir))?;
+        if let Some(alias_args) = alias_lookup_args {
+            let retry = run(Some(&fish_man_dir), alias_args)?;
+            if retry.status.success() {
+                return Ok(retry);
+            }
+        }
+        let retry = run(Some(&fish_man_dir), lookup_args)?;
         if retry.status.success() {
             return Ok(retry);
         }
@@ -74,6 +83,11 @@ fn run_man(args: &[String]) -> Result<i32, String> {
     let locale = locale::get_target_locale();
     let parsed_args = man_args::parse(&args[1..]);
     let lookup_args = man_args::lookup_args(&args[1..]);
+    let alias_lookup_args = if args.len() == 2 {
+        man_args::fish_page_alias(&args[1]).map(|alias| vec![alias.to_string()])
+    } else {
+        None
+    };
 
     if args.len() == 1 {
         let err = std::process::Command::new("man").exec();
@@ -85,7 +99,7 @@ fn run_man(args: &[String]) -> Result<i32, String> {
         return Err(tr_args("Failed to execute man: {}", &[err.to_string()]));
     }
 
-    let output = lookup_original_page(&lookup_args)
+    let output = lookup_original_page(&lookup_args, alias_lookup_args.as_deref())
         .map_err(|e| tr_args("Error executing man -w: {}", &[e.to_string()]))?;
 
     if !output.status.success() {

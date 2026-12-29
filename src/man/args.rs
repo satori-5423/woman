@@ -156,6 +156,18 @@ pub fn parse(args: &[String]) -> ParsedArgs {
     parsed
 }
 
+// Map fish builtin aliases the same way fish's man wrapper does.
+pub fn fish_page_alias(page: &str) -> Option<&'static str> {
+    match page {
+        "!" => Some("not"),
+        "." => Some("source"),
+        ":" => Some("true"),
+        "[" => Some("test"),
+        "{" => Some("begin"),
+        _ => None,
+    }
+}
+
 pub fn get_fish_man_dir() -> Option<PathBuf> {
     if !launched_from_fish() {
         return None;

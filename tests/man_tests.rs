@@ -26,6 +26,21 @@ fn handles_clustered_and_attached_short_values() {
 }
 
 #[test]
+fn maps_fish_builtin_page_aliases() {
+    for (page, expected) in [
+        ("!", Some("not")),
+        (".", Some("source")),
+        (":", Some("true")),
+        ("[", Some("test")),
+        ("{", Some("begin")),
+        ("test", None),
+        ("ls", None),
+    ] {
+        assert_eq!(man_args::fish_page_alias(page), expected, "page: {page}");
+    }
+}
+
+#[test]
 fn detects_bypass_options() {
     for args in [
         &["-h"][..],
